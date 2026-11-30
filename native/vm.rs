@@ -195,6 +195,14 @@ impl<'a, H: Host> Vm<'a, H> {
         let name = self.script.slots[slot].as_str();
         if name.starts_with("$_") {
             return match name {
+                "$_LINE" => {
+                    let next = self.fibers[self.current].pc;
+                    let line = next
+                        .checked_sub(1)
+                        .and_then(|pc| self.script.code.get(pc))
+                        .map_or(0, |instruction| instruction.line);
+                    Ok(Value::Number(line as f64))
+                }
                 "$_RETURN1" => Ok(self.returns[0].clone()),
                 "$_RETURN2" => Ok(self.returns[1].clone()),
                 "$_PDIR" => Value::text(format!("{}\\", self.directory.display())),
