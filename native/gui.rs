@@ -456,6 +456,7 @@ impl Editor {
             "Настройки",
             &[("Записывать перемещения курсора", RECORD_MOVE)],
         )?;
+        crate::catalog::add_to(menu)?;
         win::require(unsafe { win::SetMenu(hwnd, menu) } != 0, "SetMenu")?;
         let e = Self {
             hwnd,
@@ -824,6 +825,9 @@ impl Editor {
         }
     }
     fn controls(&mut self, id: u16) -> Result<()> {
+        if let Some(entry) = crate::catalog::entry(id) {
+            return self.insert_command(entry);
+        }
         match id {
             NEW => {
                 if self.allow_replace()? {
@@ -1078,6 +1082,46 @@ impl Editor {
         }
         Ok(())
     }
+    fn insert_command(&mut self, entry: crate::catalog::Entry) -> Result<()> {
+        if self.job.is_some() || self.recording {
+            return Ok(());
+        }
+        if let Some(code) = entry.code {
+            crate::templates::insert(self.source, code);
+            self.dirty = true;
+            self.caption();
+            unsafe {
+                win::PostMessageW(
+                    self.hwnd,
+                    0x111,
+                    0x0300_0000 | usize::from(SOURCE),
+                    self.source,
+                );
+                win::SetFocus(self.source);
+            }
+            Ok(())
+        } else {
+            Ok(())
+        }
+    }
+    fn show_command_catalog(&mut self, point: isize) -> Result<()> {
+        let at = if point == -1 {
+            let rect = win::rect(self.source, false)?;
+            win::Point {
+                x: rect.left + 12,
+                y: rect.top + 12,
+            }
+        } else {
+            win::Point {
+                x: point as i16 as i32,
+                y: (point >> 16) as i16 as i32,
+            }
+        };
+        if let Some(entry) = crate::catalog::choose(self.hwnd, at)? {
+            self.insert_command(entry)?;
+        }
+        Ok(())
+    }
     fn close(&mut self) -> Result<()> {
         if let Some(job) = &mut self.job {
             self.close_after_stop = true;
@@ -1147,6 +1191,9 @@ unsafe extern "system" fn main_proc(hwnd: Handle, message: u32, w: usize, l: isi
                 Ok(())
             }
             0x111 => e.controls(id),
+            0x007b if w as Handle == e.source && e.job.is_none() && !e.recording => {
+                e.show_command_catalog(l)
+            }
             0x113 if w == TICK => {
                 e.tick();
                 Ok(())
