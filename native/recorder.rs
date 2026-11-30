@@ -27,19 +27,38 @@ struct Event {
 }
 const CAP: usize = 25_000;
 impl Recording {
-    fn push(&mut self, action: Action) {
+    fn push(&mut self, action: Action) -> bool {
         if self.events.len() >= CAP {
-            return;
+            return false;
         }
         let now = self.at.elapsed().as_millis() as u64;
         if matches!(action, Action::Move(_)) && now - self.last < 12 {
-            return;
+            return false;
         }
         self.events.push(Event {
             since: now - self.last,
             action,
         });
         self.last = now;
+        true
+    }
+
+    fn button(&mut self, button: usize, down: bool, point: Point, outside: bool) {
+        if (if down {
+            outside
+        } else {
+            self.buttons[button].is_some()
+        }) && self.push(Action::Button(button, down, point))
+        {
+            self.buttons[button] = down.then_some(point);
+        }
+    }
+
+    fn key(&mut self, key: u32, down: bool, outside: bool) {
+        let index = key as usize;
+        if (if down { outside } else { self.keys[index] }) && self.push(Action::Key(key, down)) {
+            self.keys[index] = down;
+        }
     }
 }
 fn other(h: Handle) -> bool {
@@ -51,28 +70,27 @@ unsafe extern "system" fn mouse(code: i32, w: usize, l: isize) -> isize {
         // The hook record is valid until this callback returns.
         let event = unsafe { &*(l as *const win::MouseHook) };
         if event.flags & 1 == 0 {
-            ACTIVE.with_borrow_mut(|slot| {
-                let Some(s) = slot else {
+            let outside = other(unsafe { win::WindowFromPoint(event.point) });
+            ACTIVE.with(|slot| {
+                let Ok(mut slot) = slot.try_borrow_mut() else {
                     return;
                 };
-                let outside = other(unsafe { win::WindowFromPoint(event.point) });
+                let Some(s) = slot.as_mut() else {
+                    return;
+                };
                 match w {
                     0x200
                         if s.record_move && (outside || s.buttons.iter().any(Option::is_some)) =>
                     {
-                        s.push(Action::Move(event.point))
+                        s.push(Action::Move(event.point));
                     }
-                    0x20a if outside => s.push(Action::Wheel((event.data >> 16) as i16)),
+                    0x20a if outside => {
+                        s.push(Action::Wheel((event.data >> 16) as i16));
+                    }
                     0x201 | 0x202 | 0x204 | 0x205 | 0x207 | 0x208 => {
                         let button = (w - 0x201) / 3;
                         let down = matches!(w, 0x201 | 0x204 | 0x207);
-                        if down && outside {
-                            s.buttons[button] = Some(event.point);
-                            s.push(Action::Button(button, true, event.point));
-                        }
-                        if !down && s.buttons[button].take().is_some() {
-                            s.push(Action::Button(button, false, event.point));
-                        }
+                        s.button(button, down, event.point, outside);
                     }
                     _ => {}
                 }
@@ -85,25 +103,22 @@ unsafe extern "system" fn key(code: i32, w: usize, l: isize) -> isize {
     if code >= 0 && l != 0 {
         let event = unsafe { &*(l as *const win::KeyHook) };
         if event.flags & 0x10 == 0 && event.vk < 255 {
-            ACTIVE.with_borrow_mut(|slot| {
-                let Some(s) = slot else {
+            let down = matches!(w, 0x100 | 0x104);
+            let outside = down && other(unsafe { win::GetForegroundWindow() });
+            ACTIVE.with(|slot| {
+                let Ok(mut slot) = slot.try_borrow_mut() else {
                     return;
                 };
-                let index = event.vk as usize;
-                let down = matches!(w, 0x100 | 0x104);
-                if index == 119
+                let Some(s) = slot.as_mut() else {
+                    return;
+                };
+                if event.vk == 119
                     && down
                     && unsafe { win::GetAsyncKeyState(17) < 0 && win::GetAsyncKeyState(18) < 0 }
                 {
                     return;
                 }
-                if down && other(unsafe { win::GetForegroundWindow() }) {
-                    s.keys[index] = true;
-                    s.push(Action::Key(event.vk, true));
-                } else if !down && s.keys[index] {
-                    s.keys[index] = false;
-                    s.push(Action::Key(event.vk, false));
-                }
+                s.key(event.vk, down, outside);
             });
         }
     }
@@ -137,7 +152,6 @@ pub fn full() -> bool {
     ACTIVE.with_borrow(|s| s.as_ref().is_some_and(|r| r.events.len() >= CAP))
 }
 pub fn finish() -> String {
-    use std::fmt::Write;
     let Some(s) = ACTIVE.take() else {
         return String::new();
     };
@@ -145,6 +159,11 @@ pub fn finish() -> String {
         win::UnhookWindowsHookEx(s.key);
         win::UnhookWindowsHookEx(s.mouse);
     }
+    render(s)
+}
+
+fn render(s: Recording) -> String {
+    use std::fmt::Write;
     let mut text = String::new();
     fn line(text: &mut String, a: Action) {
         match a {
@@ -186,4 +205,39 @@ pub fn finish() -> String {
         }
     }
     text
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn recording_limit_preserves_releases_for_the_events_actually_saved() {
+        let mut recording = Recording {
+            at: Instant::now(),
+            last: 0,
+            record_move: false,
+            events: Vec::new(),
+            keys: [false; 256],
+            buttons: [None; 3],
+            mouse: 0,
+            key: 0,
+        };
+        recording.events.resize_with(CAP - 2, || Event {
+            since: 0,
+            action: Action::Wheel(120),
+        });
+        let point = Point { x: 10, y: 20 };
+        recording.key(65, true, true);
+        recording.button(0, true, point, true);
+        recording.key(65, false, false);
+        recording.button(0, false, point, false);
+        recording.key(66, true, true);
+        recording.button(1, true, point, true);
+        let script = render(recording);
+        assert!(script.ends_with("KEYUP(65)\r\nLUP(10, 20)\r\n"));
+        assert!(!script.contains("KEYUP(66)"));
+        assert!(!script.contains("RUP("));
+        crate::language::compile(&script, std::path::Path::new("recording.cms")).unwrap();
+    }
 }
