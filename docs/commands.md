@@ -109,14 +109,14 @@
 
 | Имя или сигнатура | Источник в 4.13 | CmsDesk |
 |---|---|---|
-| `GETMESSAGE(wParam, lParam, [isnew])` | all_winapi.htm#GETMESSAGE, keywords.txt | Нет |
+| `GETMESSAGE(wParam, lParam, [isnew])` | all_winapi.htm#GETMESSAGE, keywords.txt | Частично |
 | `HGET(x, y)` | all_winapi.htm#HGET, keywords.txt | Есть |
 | `HGETPID(hwnd)` | all_winapi.htm#HGETPID, keywords.txt | Есть |
 | `HGETTEXT(hwnd)` | all_winapi.htm#HGETTEXT, keywords.txt | Частично |
 | `HSET(hwnd, state)` | all_winapi.htm#HSET, keywords.txt | Есть |
 | `HSETTEXT(hwnd, text)` | all_winapi.htm#HSETTEXT, keywords.txt | Частично |
-| `POSTMESSAGE(hwnd, message, wParam, lParam)` | all_winapi.htm#SENDPOST, keywords.txt | Нет |
-| `SENDMESSAGE(hwnd, message, wParam, lParam)` | all_winapi.htm#SENDPOST, keywords.txt | Нет |
+| `POSTMESSAGE(hwnd, message, wParam, lParam)` | all_winapi.htm#SENDPOST, keywords.txt | Частично |
+| `SENDMESSAGE(hwnd, message, wParam, lParam)` | all_winapi.htm#SENDPOST, keywords.txt | Частично |
 | `WNDBUMP(hwnd)` | all_winapi.htm#WNDBUMP, keywords.txt | Частично |
 | `WNDFIND(title, [begin])` | all_winapi.htm#WNDFIND, keywords.txt | Есть |
 | `WNDGETINFO(hwnd, $var1, $var2, $var3, $var4)` | all_winapi.htm#WNDGETINFO, keywords.txt | Есть |

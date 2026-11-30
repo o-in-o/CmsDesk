@@ -1,5 +1,6 @@
 use crate::{
     language::{Result, Value, flag},
+    messages,
     screen::Frame,
     vm::{Argument, Control, Effect, Host},
     win::{self, Handle, Point, Rect},
@@ -484,6 +485,29 @@ impl Host for Desktop {
                 win::require(
                     unsafe { win::SetWindowPos(w, 0, x, y, dx, dy, flags) } != 0,
                     "SetWindowPos",
+                )?;
+                Value::default()
+            }
+            "GETMESSAGE" => {
+                let values = messages::read(self.owner)?;
+                let outputs = a
+                    .iter()
+                    .zip(values)
+                    .map(|(arg, value)| Ok((arg.slot()?, Value::Number(value))))
+                    .collect::<Result<_>>()?;
+                return Ok(Effect {
+                    outputs,
+                    ..Effect::default()
+                });
+            }
+            "SENDMESSAGE" | "POSTMESSAGE" => {
+                messages::send(
+                    h()?,
+                    self.owner,
+                    name == "POSTMESSAGE",
+                    v(1)?.number()?,
+                    v(2)?.number()?,
+                    v(3)?.number()?,
                 )?;
                 Value::default()
             }

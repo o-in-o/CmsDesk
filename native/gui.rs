@@ -661,6 +661,7 @@ impl Editor {
             check,
             autorun,
         })?);
+        crate::messages::set_active(!check);
         self.update_controls();
         self.status(if check {
             "Проверка…"
@@ -800,6 +801,7 @@ impl Editor {
             self.refresh_log();
         }
         if disconnected && let Ok(Some(exit)) = job.child.try_wait() {
+            crate::messages::set_active(false);
             if !exit.success() && !job.error {
                 self.status(&format!("Исполнитель завершился с кодом {exit}."));
             }
@@ -1073,6 +1075,9 @@ fn menu_group(menu: Handle, name: &str, items: &[(&str, u16)]) -> Result<()> {
     )
 }
 unsafe extern "system" fn main_proc(hwnd: Handle, message: u32, w: usize, l: isize) -> isize {
+    if let Some(result) = crate::messages::handle(message, w, l) {
+        return result;
+    }
     if message == 2 {
         unsafe {
             win::UnregisterHotKey(hwnd, 1);

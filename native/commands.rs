@@ -38,7 +38,9 @@ impl Command {
             return Err(format!("Неверное число параметров {}.", self.name));
         }
         for &i in self.refs {
-            args[i].slot()?;
+            if let Some(arg) = args.get(i) {
+                arg.slot()?;
+            }
         }
         Ok(())
     }
@@ -69,6 +71,7 @@ pub static COMMANDS: &[Command] = &[
     Command::new("GETFILELIST", 1, 2, false, &[0]),
     Command::new("GETKBLAYOUT", 1, 1, true, &[]),
     Command::new("GETKEYSDOWN", 1, 1, false, &[0]),
+    Command::new("GETMESSAGE", 2, 3, false, &[0, 1, 2]),
     Command::new("GETSCREEN", 0, 4, false, &[]),
     Command::new("GETVAR", 1, 1, true, &[]),
     Command::new("HALT", 0, 1, false, &[]),
@@ -105,6 +108,7 @@ pub static COMMANDS: &[Command] = &[
     Command::new("MUP", 2, 2, false, &[]),
     Command::new("NUM", 1, 1, true, &[]),
     Command::new("POW", 2, 2, true, &[]),
+    Command::new("POSTMESSAGE", 4, 4, false, &[]),
     Command::new("PRINT", 1, 1024, false, &[]),
     Command::new("PXL", 2, 2, true, &[]),
     Command::new("PXLCOUNT", 5, 5, true, &[]),
@@ -123,6 +127,7 @@ pub static COMMANDS: &[Command] = &[
     Command::new("SCREENSHOT", 0, 1, false, &[]),
     Command::new("SCREENSHOTEX", 4, 6, false, &[]),
     Command::new("SCREENSHOTFIX", 5, 6, false, &[]),
+    Command::new("SENDMESSAGE", 4, 4, false, &[]),
     Command::new("SETKBLAYOUT", 2, 2, false, &[]),
     Command::new("SETVAR", 2, 2, false, &[]),
     Command::new("SIN", 1, 1, true, &[]),

@@ -5,6 +5,7 @@ mod gui;
 mod http;
 mod image;
 mod language;
+mod messages;
 mod protocol;
 mod recorder;
 mod screen;
