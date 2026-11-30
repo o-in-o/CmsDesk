@@ -3,6 +3,7 @@ use crate::localization::text;
 mod catalog;
 mod commands;
 mod desktop;
+mod dialogs;
 mod flow_layout;
 mod gui;
 mod http;
@@ -17,6 +18,8 @@ mod screen;
 mod templates;
 #[cfg(test)]
 mod tests;
+mod theme;
+mod ui;
 mod vm;
 mod win;
 
@@ -32,7 +35,7 @@ fn main() {
         Some("--rdp") => {
             localization::set_current(localization::preferred());
             if let Err(e) = gui::remote::start() {
-                gui::error(0, &e);
+                dialogs::error(0, &e);
                 std::process::exit(1);
             }
         }
@@ -89,7 +92,7 @@ fn main() {
                 .collect::<Vec<_>>()
                 .join(";");
             if let Err(e) = gui::start(path, args) {
-                gui::error(0, &e);
+                dialogs::error(0, &e);
                 std::process::exit(1);
             }
         }

@@ -45,7 +45,7 @@ try {
         Invoke-Cargo @('test', '--release', '--offline', '--locked')
     }
     Invoke-Cargo @('build', '--release', '--offline', '--locked')
-    $output = [IO.Path]::GetFullPath($OutputDirectory, $project)
+    $output = [IO.Path]::GetFullPath([IO.Path]::Combine($project, $OutputDirectory))
     New-Item -ItemType Directory -Force -Path $output | Out-Null
     Copy-Item -LiteralPath 'target/x86_64-pc-windows-msvc/release/CmsDesk.exe' -Destination $output
     Get-Item -LiteralPath (Join-Path $output 'CmsDesk.exe') | Select-Object FullName, Length
