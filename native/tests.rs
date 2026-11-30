@@ -106,6 +106,29 @@ fn functions_and_references() {
 }
 
 #[test]
+fn thread_subroutines_are_local() {
+    let source = concat!(
+        "SUB(helper)\nPRINT(\"main\")\nEND_SUB\n",
+        "THREAD(first,0)\n",
+        "SUB(helper,$value)\nPRINT($value)\nEND_SUB\n",
+        "SUB(local)\nhelper(\"first\")\nEND_SUB\n",
+        "GOSUB(local)\nSETTHREAD(first,0)\nEND_THREAD\n",
+        "THREAD(second,0)\n",
+        "SUB(helper)\nPRINT(\"second\")\nEND_SUB\n",
+        "helper()\nSETTHREAD(second,0)\nEND_THREAD\n",
+        "helper()\nSETTHREAD(first,1)\nSETTHREAD(second,1)\nWAITMS(50)"
+    );
+    assert_eq!(run(source).unwrap(), ["main", "first", "second"]);
+    for source in [
+        "THREAD(t,0)\nSUB(local)\nEND_SUB\nEND_THREAD\nlocal()",
+        "SUB(global)\nEND_SUB\nTHREAD(t,0)\nglobal()\nEND_THREAD",
+        "THREAD(a,0)\nSUB(local)\nEND_SUB\nEND_THREAD\nTHREAD(b,0)\nGOSUB(local)\nEND_THREAD",
+    ] {
+        assert!(run(source).unwrap_err().contains("неизвестная команда"));
+    }
+}
+
+#[test]
 fn logical_threads_and_switch_default() {
     assert_eq!(
         run("THREAD(t,0)\nINC($n)\nWAITMS(100)\nEND_THREAD\nSETTHREAD(t,1)\nWAITMS(10)\nPRINT($n)")

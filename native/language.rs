@@ -512,7 +512,7 @@ struct Block {
 }
 enum Pending {
     Label(String, usize),
-    Sub(String),
+    Sub(usize, String),
     Thread(String),
 }
 #[derive(Default)]
@@ -521,7 +521,7 @@ struct Compiler {
     blocks: Vec<Block>,
     serial: usize,
     labels: HashMap<String, (usize, usize)>,
-    subs: HashMap<String, usize>,
+    subs: HashMap<(usize, String), usize>,
     threads: HashMap<String, usize>,
     pending: Vec<(usize, Pending)>,
     includes: Vec<PathBuf>,
@@ -560,6 +560,13 @@ impl Compiler {
     }
     fn scope(&self) -> usize {
         self.blocks.last().map_or(0, |b| b.id)
+    }
+    fn subroutine_scope(&self) -> usize {
+        self.blocks
+            .iter()
+            .rev()
+            .find(|b| matches!(b.kind, BlockKind::Thread { .. }))
+            .map_or(0, |b| b.id)
     }
     fn source(&mut self, text: &str, file: &Path) -> Result<()> {
         let canonical = file.canonicalize().unwrap_or_else(|_| file.to_owned());
@@ -869,7 +876,8 @@ impl Compiler {
                         Op::Jump(0)
                     }
                     "GOSUB" => {
-                        self.pending.push((pc, Pending::Sub(name_arg)));
+                        self.pending
+                            .push((pc, Pending::Sub(self.subroutine_scope(), name_arg)));
                         Op::Sub(0, vec![])
                     }
                     _ => {
@@ -882,8 +890,12 @@ impl Compiler {
                 op
             }
             "SUB" | "THREAD" => {
-                if !self.blocks.is_empty() {
-                    return Err("Объявление должно быть на верхнем уровне.".into());
+                let in_thread = self
+                    .blocks
+                    .last()
+                    .is_some_and(|block| matches!(block.kind, BlockKind::Thread { .. }));
+                if !self.blocks.is_empty() && !(name == "SUB" && in_thread) {
+                    return Err("Объявите THREAD на верхнем уровне, а SUB — на верхнем уровне или прямо внутри THREAD.".into());
                 }
                 p.need("(")?;
                 let ident = p.name()?;
@@ -896,7 +908,8 @@ impl Compiler {
                         }
                         params.push(slot);
                     }
-                    if self.subs.insert(ident, self.script.subs.len()).is_some() {
+                    let key = (self.subroutine_scope(), ident);
+                    if self.subs.insert(key, self.script.subs.len()).is_some() {
                         return Err("Повторное имя подпрограммы.".into());
                     }
                     self.script.subs.push(Sub {
@@ -957,7 +970,8 @@ impl Compiler {
                     cmd.validate(&args, false)?;
                     Op::Call(cmd, args)
                 } else {
-                    self.pending.push((pc, Pending::Sub(name)));
+                    self.pending
+                        .push((pc, Pending::Sub(self.subroutine_scope(), name)));
                     Op::Sub(0, args)
                 }
             }
@@ -992,15 +1006,17 @@ pub fn compile(text: &str, path: &Path) -> Result<Script> {
                     .map(|entry| entry.0)
                     .ok_or_else(|| format!("{}: недоступная метка {name}.", loc()))?
             }
-            (Op::Sub(target, args), Pending::Sub(name)) => {
+            (Op::Sub(target, args), Pending::Sub(scope, name)) => {
+                let key = (scope, name);
                 *target = *c
                     .subs
-                    .get(&name)
+                    .get(&key)
                     .filter(|&&i| c.script.subs[i].params.len() == args.len())
                     .ok_or_else(|| {
                         format!(
-                            "{}: неизвестная команда или неверные параметры {name}.",
-                            loc()
+                            "{}: неизвестная команда или неверные параметры {}.",
+                            loc(),
+                            key.1
                         )
                     })?
             }
