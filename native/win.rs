@@ -1,5 +1,5 @@
 #![allow(non_snake_case)]
-use crate::language::Result;
+use crate::language::{MAX_TEXT, Result};
 use std::{ffi::c_void, os::windows::ffi::OsStrExt, path::Path, ptr};
 
 pub type Handle = isize;
@@ -256,6 +256,7 @@ unsafe extern "system" {
 #[link(name = "kernel32")]
 unsafe extern "system" {
     pub fn GetModuleHandleW(name: *const u16) -> Handle;
+    fn GetCurrentThreadId() -> u32;
     pub fn LoadLibraryExW(name: *const u16, reserved: Handle, flags: u32) -> Handle;
     pub fn GetTickCount64() -> u64;
     pub fn GetLocalTime(t: *mut SystemTime);
@@ -374,6 +375,57 @@ pub fn title(hwnd: Handle) -> String {
     let mut s = [0u16; 4096];
     let n = unsafe { GetWindowTextW(hwnd, s.as_mut_ptr(), s.len() as i32) }.max(0) as usize;
     String::from_utf16_lossy(&s[..n])
+}
+
+fn text_message(hwnd: Handle, message: u32, w: usize, l: isize) -> Result<isize> {
+    let (process, thread) = pid(hwnd);
+    if thread == 0 {
+        return Err("Элемент Windows закрыт.".into());
+    }
+    if process == std::process::id() && thread != unsafe { GetCurrentThreadId() } {
+        return Err("Элемент находится в другом потоке исполнителя.".into());
+    }
+    let mut result = 0;
+    // Windows marshals these system messages across process boundaries.
+    if unsafe { SendMessageTimeoutW(hwnd, message, w, l, 0x23, 250, &mut result) } == 0 {
+        return Err("Элемент Windows недоступен или не ответил за 250 мс.".into());
+    }
+    Ok(result as isize)
+}
+
+pub fn control_text(hwnd: Handle) -> Result<String> {
+    let estimate = text_message(hwnd, 0x000e, 0, 0)?;
+    if !(0..=MAX_TEXT as isize).contains(&estimate) {
+        return Err("Длина текста элемента вне допустимого диапазона CMS.".into());
+    }
+    let mut size = (estimate as usize + 2).max(256);
+    for _ in 0..2 {
+        let mut buffer = vec![0u16; size];
+        let copied = text_message(hwnd, 0x000d, size, buffer.as_mut_ptr() as isize)?;
+        if copied < 0 || copied as usize >= size {
+            return Err("Элемент вернул неверную длину текста.".into());
+        }
+        let copied = copied as usize;
+        if copied + 1 < size {
+            return Ok(String::from_utf16_lossy(&buffer[..copied]));
+        }
+        if size == MAX_TEXT + 2 {
+            return Err("Длина текста элемента превышает предел CMS.".into());
+        }
+        size = MAX_TEXT + 2;
+    }
+    Err("Текст элемента изменился во время чтения.".into())
+}
+
+pub fn set_control_text(hwnd: Handle, text: &str) -> Result<()> {
+    if text.contains('\0') {
+        return Err("Текст элемента Windows не может содержать нулевой символ.".into());
+    }
+    let text = wide(text);
+    if text_message(hwnd, 0x000c, 0, text.as_ptr() as isize)? <= 0 {
+        return Err("Элемент Windows отклонил изменение текста.".into());
+    }
+    Ok(())
 }
 pub fn rect(hwnd: Handle, client: bool) -> Result<Rect> {
     let mut r = Rect::default();

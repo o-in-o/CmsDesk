@@ -428,6 +428,50 @@ fn win32_script_messages_keep_only_latest() {
 }
 
 #[test]
+fn win32_control_text_is_not_truncated() {
+    use crate::{desktop::Desktop, win};
+    use std::ptr::{null, null_mut};
+
+    let window = unsafe {
+        win::CreateWindowExW(
+            0,
+            win::wide("EDIT").as_ptr(),
+            win::wide("").as_ptr(),
+            4,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            win::GetModuleHandleW(null()),
+            null_mut(),
+        )
+    };
+    assert_ne!(window, 0);
+    let text = "Строка 😀 ".repeat(1000);
+    let source = format!(
+        "$text=\"{text}\"\nHSETTEXT($_HWND_SELF,$text)\nIF(HGETTEXT($_HWND_SELF)!=$text)\n$bad=1/0\nEND_IF"
+    );
+    let script = language::compile(&source, Path::new("control-text.cms")).unwrap();
+    let control = Control::default();
+    let desktop = Desktop::new(window, Box::new(std::io::sink()));
+    let mut vm = Vm::new(&script, desktop, std::env::temp_dir(), &control);
+    let result = vm.run(RunOptions {
+        repeats: 1,
+        ..RunOptions::default()
+    });
+    assert_eq!(win::control_text(window).unwrap(), text);
+    assert!(win::set_control_text(window, "bad\0text").is_err());
+    assert_eq!(win::control_text(window).unwrap(), text);
+    win::set_control_text(window, "").unwrap();
+    assert_eq!(win::control_text(window).unwrap(), "");
+    unsafe { win::DestroyWindow(window) };
+    assert!(win::control_text(window).is_err());
+    assert!(result.is_ok());
+}
+
+#[test]
 fn win32_bound_input_and_stale_window() {
     use crate::{
         desktop::Desktop,

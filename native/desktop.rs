@@ -518,46 +518,9 @@ impl Host for Desktop {
                 Value::default()
             }
             "HGETPID" => Value::Number(f64::from(win::pid(h()?).0)),
-            "HGETTEXT" => {
-                let handle = h()?;
-                let mut s = [0u16; 4096];
-                let mut returned = 0;
-                if unsafe {
-                    win::SendMessageTimeoutW(
-                        handle,
-                        0x000d,
-                        s.len(),
-                        s.as_mut_ptr() as isize,
-                        2,
-                        250,
-                        &mut returned,
-                    )
-                } != 0
-                {
-                    Value::text(String::from_utf16_lossy(&s[..returned.min(s.len())]))?
-                } else {
-                    Value::text(win::title(handle))?
-                }
-            }
+            "HGETTEXT" => Value::text(win::control_text(h()?)?)?,
             "HSETTEXT" => {
-                let handle = h()?;
-                let title = win::wide(&text(1)?);
-                let mut status = 0;
-                win::require(
-                    unsafe {
-                        win::SendMessageTimeoutW(
-                            handle,
-                            0x000c,
-                            0,
-                            title.as_ptr() as isize,
-                            2,
-                            250,
-                            &mut status,
-                        )
-                    } != 0
-                        && status != 0,
-                    "WM_SETTEXT",
-                )?;
+                win::set_control_text(h()?, &text(1)?)?;
                 Value::default()
             }
             "GETKBLAYOUT" => {
