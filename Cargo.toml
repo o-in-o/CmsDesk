@@ -1,0 +1,17 @@
+[package]
+name = "cmsdesk"
+version = "0.2.0"
+edition = "2024"
+rust-version = "1.91"
+license = "MIT"
+
+[[bin]]
+name = "CmsDesk"
+path = "native/main.rs"
+
+[profile.release]
+opt-level = 3
+lto = "fat"
+codegen-units = 1
+panic = "abort"
+strip = "symbols"

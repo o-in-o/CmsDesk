@@ -1,0 +1,8 @@
+.tools/
+.reference/
+bin/
+obj/
+out/
+.vs/
+*.user
+/target/
