@@ -9,6 +9,7 @@ mod messages;
 mod protocol;
 mod recorder;
 mod screen;
+mod templates;
 #[cfg(test)]
 mod tests;
 mod vm;

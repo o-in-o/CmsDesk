@@ -47,6 +47,7 @@ const CLEAR: u16 = 115;
 const LOG_SAVE: u16 = 116;
 const TOP: u16 = 117;
 const GEOMETRY: u16 = 118;
+const TEMPLATES: u16 = 120;
 const SOURCE: u16 = 130;
 const TICK: usize = 1;
 
@@ -433,6 +434,7 @@ impl Editor {
             &[
                 ("Поиск…\tCtrl+F", SEARCH),
                 ("Вставить координаты\tCtrl+Shift+Q", COORDS),
+                ("Вставить шаблон…", TEMPLATES),
             ],
         )?;
         menu_group(
@@ -964,6 +966,39 @@ impl Editor {
                         "SetWindowPos",
                     )?;
                     self.status("Положение и размер применены.");
+                }
+            }
+            TEMPLATES => {
+                if self.job.is_some() || self.recording {
+                    return Ok(());
+                }
+                let items = crate::templates::ITEMS;
+                let choices: Vec<_> = items.iter().map(|(name, _)| (*name).to_owned()).collect();
+                let Some(index) = dialog(
+                    self.hwnd,
+                    "Шаблоны CMS",
+                    "Выберите сценарий для вставки",
+                    Input::Choices(&choices),
+                    0,
+                    None,
+                )?
+                .and_then(|value| value.parse::<usize>().ok()) else {
+                    return Ok(());
+                };
+                if let Some((_, template)) = items.get(index) {
+                    crate::templates::insert(self.source, template);
+                    self.dirty = true;
+                    self.caption();
+                    unsafe {
+                        // Handle EN_CHANGE after the editor state borrow is released.
+                        win::PostMessageW(
+                            self.hwnd,
+                            0x111,
+                            0x0300_0000 | usize::from(SOURCE),
+                            self.source,
+                        );
+                        win::SetFocus(self.source);
+                    }
                 }
             }
             COORDS => {
