@@ -1,12 +1,16 @@
 #![cfg_attr(not(test), windows_subsystem = "windows")]
+use crate::localization::text;
 mod catalog;
 mod commands;
 mod desktop;
+mod flow_layout;
 mod gui;
 mod http;
 mod image;
 mod language;
+mod localization;
 mod messages;
+mod modules;
 mod protocol;
 mod recorder;
 mod screen;
@@ -25,6 +29,13 @@ fn main() {
         win::SetProcessDpiAwarenessContext(-4);
     }
     match arg.as_deref().and_then(|s| s.to_str()) {
+        Some("--rdp") => {
+            localization::set_current(localization::preferred());
+            if let Err(e) = gui::remote::start() {
+                gui::error(0, &e);
+                std::process::exit(1);
+            }
+        }
         Some("--version" | "--license") => {
             win::activate_console();
             if arg.as_deref().is_some_and(|s| s == "--license") {
@@ -34,6 +45,13 @@ fn main() {
             }
         }
         Some("--worker") => {
+            localization::set_current(
+                args.next()
+                    .and_then(|code| code.into_string().ok())
+                    .map_or_else(localization::preferred, |code| {
+                        localization::Locale::from_code(&code)
+                    }),
+            );
             if let Err(e) = protocol::worker() {
                 let _ = protocol::notice(io::stdout(), "error", &e);
                 std::process::exit(1);
@@ -48,11 +66,12 @@ fn main() {
             }
         }
         Some("--check") => {
+            localization::set_current(localization::preferred());
             win::activate_console();
             match args
                 .next()
                 .map(PathBuf::from)
-                .ok_or_else(|| "Укажите файл сценария.".into())
+                .ok_or_else(|| text::CHOOSE_SCRIPT_FILE.get().into())
                 .and_then(|path| language::compile(&language::read_text(&path)?, &path))
             {
                 Ok(script) => println!("OK ({})", script.code.len()),
@@ -63,13 +82,14 @@ fn main() {
             }
         }
         _ => {
+            localization::set_current(localization::preferred());
             let path = arg.map(PathBuf::from);
             let args = args
                 .map(|arg| arg.to_string_lossy().into_owned())
                 .collect::<Vec<_>>()
                 .join(";");
             if let Err(e) = gui::start(path, args) {
-                win::box_message(0, &e, "CmsDesk", 0x10);
+                gui::error(0, &e);
                 std::process::exit(1);
             }
         }

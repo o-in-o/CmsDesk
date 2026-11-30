@@ -1,0 +1,133 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Логотип CmsDesk — пять концептов</title>
+  <style>
+    * { box-sizing: border-box; }
+    :root { font-family: "Segoe UI", system-ui, sans-serif; color: #151e3f; background: #efeff7; }
+    body { margin: 0; }
+    main { max-width: 1540px; margin: 0 auto; padding: 64px 48px 48px; }
+    header { border-top: 3px solid #263eaf; padding: 30px 0 36px; }
+    h1 { margin: 0 0 12px; font-size: clamp(42px, 6vw, 82px); font-weight: 660; line-height: .98; letter-spacing: -.06em; }
+    header p { max-width: 590px; margin: 0; color: #434c69; font-size: 17px; line-height: 1.55; }
+    .concepts { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 14px; }
+    article { min-width: 0; display: flex; flex-direction: column; overflow: hidden; border: 1px solid #d9dcec; border-radius: 13px; background: white; }
+    .art { display: grid; place-content: center; justify-items: center; gap: 8px; min-height: 222px; padding: 24px 12px 28px; background: #f9faff; border-bottom: 1px solid #e1e4f0; }
+    .art img { width: 100px; height: 100px; }
+    .wordmark { font-size: 34px; font-weight: 680; letter-spacing: -.062em; line-height: 1; }
+    .small { display: flex; justify-content: space-evenly; align-items: center; min-height: 61px; gap: 8px; margin: 14px 14px 0; border: 1px solid #e1e4f0; border-radius: 7px; background: #f6f7fb; }
+    .sample { display: flex; align-items: center; gap: 5px; }
+    .sample span, .number { color: #434c69; font-family: Consolas, monospace; }
+    .sample span { font-size: 11px; }
+    .details { display: flex; flex: 1; flex-direction: column; align-items: flex-start; padding: 17px 16px 19px; }
+    .number { margin: 0 0 6px; font-size: 12px; }
+    h2 { margin: 0; font-size: 20px; line-height: 1.12; font-weight: 680; letter-spacing: -.027em; }
+    .description { margin: 8px 0 16px; color: #434c69; font-size: 14px; line-height: 1.45; }
+    .download { display: inline-flex; align-items: center; gap: 7px; min-height: 33px; margin-top: auto; color: #263eaf; font-size: 13px; font-weight: 650; text-underline-offset: 3px; }
+    .download:focus-visible { outline: 2px solid #263eaf; outline-offset: 3px; }
+    @media (max-width: 1090px) {
+      .concepts { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    }
+    @media (max-width: 685px) {
+      main { padding: 30px 22px; }
+      .concepts { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    }
+    @media (max-width: 465px) {
+      .concepts { grid-template-columns: 1fr; }
+      .art { min-height: 182px; }
+    }
+  </style>
+</head>
+<body>
+  <main>
+    <header>
+      <h1>Логотип CmsDesk</h1>
+      <p>Пять концептов для Windows-приложения, в котором редактируют, записывают, проверяют и запускают сценарии.</p>
+    </header>
+    <div class="concepts">
+      <article>
+        <div class="art">
+          <img src="01-click-trail.svg" alt="Рубленый курсор с двумя квадратами вдоль верхнего края">
+          <span class="wordmark">CmsDesk</span>
+        </div>
+        <div class="small" aria-label="Знак в размере 16 и 24 пикселя">
+          <div class="sample"><img src="01-click-trail.svg" width="16" height="16" alt=""><span>16 px</span></div>
+          <div class="sample"><img src="01-click-trail.svg" width="24" height="24" alt=""><span>24 px</span></div>
+        </div>
+        <div class="details">
+          <p class="number">01</p>
+          <h2>След клика</h2>
+          <p class="description">Указатель с двумя отметками напоминает о записи действий мыши.</p>
+          <a class="download" href="01-click-trail.svg" target="_blank" rel="noopener" aria-label="Открыть «След клика» в SVG">Открыть SVG <span aria-hidden="true">↗</span></a>
+        </div>
+      </article>
+      <article>
+        <div class="art">
+          <img src="02-script-steps.svg" alt="Два блока и стрелка образуют три ступени">
+          <span class="wordmark">CmsDesk</span>
+        </div>
+        <div class="small" aria-label="Знак в размере 16 и 24 пикселя">
+          <div class="sample"><img src="02-script-steps.svg" width="16" height="16" alt=""><span>16 px</span></div>
+          <div class="sample"><img src="02-script-steps.svg" width="24" height="24" alt=""><span>24 px</span></div>
+        </div>
+        <div class="details">
+          <p class="number">02</p>
+          <h2>Шаги сценария</h2>
+          <p class="description">Блоки на трёх уровнях передают порядок выполнения команд.</p>
+          <a class="download" href="02-script-steps.svg" target="_blank" rel="noopener" aria-label="Открыть «Шаги сценария» в SVG">Открыть SVG <span aria-hidden="true">↗</span></a>
+        </div>
+      </article>
+      <article>
+        <div class="art">
+          <img src="03-monogram.svg" alt="Соединённые буквы C и D со скруглёнными краями">
+          <span class="wordmark">CmsDesk</span>
+        </div>
+        <div class="small" aria-label="Знак в размере 16 и 24 пикселя">
+          <div class="sample"><img src="03-monogram.svg" width="16" height="16" alt=""><span>16 px</span></div>
+          <div class="sample"><img src="03-monogram.svg" width="24" height="24" alt=""><span>24 px</span></div>
+        </div>
+        <div class="details">
+          <p class="number">03</p>
+          <h2>Монограмма CD</h2>
+          <p class="description">Знак из двух букв связывает иконку с названием CmsDesk.</p>
+          <a class="download" href="03-monogram.svg" target="_blank" rel="noopener" aria-label="Открыть «Монограмму CD» в SVG">Открыть SVG <span aria-hidden="true">↗</span></a>
+        </div>
+      </article>
+      <article>
+        <div class="art">
+          <img src="04-terminal.svg" alt="Знаки больше и подчёркивания на синей плитке">
+          <span class="wordmark">CmsDesk</span>
+        </div>
+        <div class="small" aria-label="Знак в размере 16 и 24 пикселя">
+          <div class="sample"><img src="04-terminal.svg" width="16" height="16" alt=""><span>16 px</span></div>
+          <div class="sample"><img src="04-terminal.svg" width="24" height="24" alt=""><span>24 px</span></div>
+        </div>
+        <div class="details">
+          <p class="number">04</p>
+          <h2>Командная строка</h2>
+          <p class="description">Символ <code>&gt;_</code> продолжает знак из макетов интерфейса и отсылает к тексту сценария.</p>
+          <a class="download" href="04-terminal.svg" target="_blank" rel="noopener" aria-label="Открыть «Командную строку» в SVG">Открыть SVG <span aria-hidden="true">↗</span></a>
+        </div>
+      </article>
+      <article>
+        <div class="art">
+          <img src="05-script-check.svg" alt="Лист с загнутым углом и галочкой">
+          <span class="wordmark">CmsDesk</span>
+        </div>
+        <div class="small" aria-label="Знак в размере 16 и 24 пикселя">
+          <div class="sample"><img src="05-script-check.svg" width="16" height="16" alt=""><span>16 px</span></div>
+          <div class="sample"><img src="05-script-check.svg" width="24" height="24" alt=""><span>24 px</span></div>
+        </div>
+        <div class="details">
+          <p class="number">05</p>
+          <h2>Проверка сценария</h2>
+          <p class="description">Файл с галочкой подчёркивает возможность проверить сценарий перед запуском.</p>
+          <a class="download" href="05-script-check.svg" target="_blank" rel="noopener" aria-label="Открыть «Проверку сценария» в SVG">Открыть SVG <span aria-hidden="true">↗</span></a>
+        </div>
+      </article>
+    </div>
+  </main>
+</body>
+</html>

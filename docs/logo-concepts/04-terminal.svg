@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-labelledby="title">
+  <title id="title">Командная строка</title>
+  <rect x="5" y="5" width="54" height="54" rx="13" fill="#263EAF"/>
+  <path fill="#fff" d="m17 18 16 13-16 13v-9l5-4-5-4zm19 19h12v7H36z"/>
+</svg>

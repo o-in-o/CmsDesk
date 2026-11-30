@@ -1,3 +1,4 @@
+use crate::localization::text;
 use crate::{language::Result, win};
 use std::{ffi::c_void, path::Path, ptr};
 #[repr(C)]
@@ -78,6 +79,6 @@ pub fn save_jpeg(path: &Path, bmp: &[u8]) -> Result<()> {
     if status == 0 {
         Ok(())
     } else {
-        Err(format!("Сохранение JPEG: GDI+ {status}"))
+        Err(text::JPEG_SAVE.with(status))
     }
 }

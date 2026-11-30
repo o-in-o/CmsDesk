@@ -1,3 +1,4 @@
+use crate::localization::text;
 use crate::{
     language::{Result, Value, flag},
     messages,
@@ -23,7 +24,7 @@ fn hwnd(value: &Value) -> Result<Handle> {
         || n.fract() != 0.0
         || unsafe { win::IsWindow(n as Handle) } == 0
     {
-        return Err("Окно закрыто или указан неверный HWND.".into());
+        return Err(text::INVALID_WINDOW.get().into());
     }
     Ok(n as Handle)
 }
@@ -103,7 +104,7 @@ impl Desktop {
     pub fn bind(&mut self, h: Handle, expected_pid: u32) -> Result<()> {
         let (pid, tid) = win::pid(h);
         if h != 0 && (tid == 0 || expected_pid != 0 && expected_pid != pid) {
-            return Err("Выбранное окно закрыто. Выберите его снова.".into());
+            return Err(text::RESELECT_WINDOW.get().into());
         }
         self.release();
         self.target = (h != 0).then_some((h, pid, tid));
@@ -114,7 +115,7 @@ impl Desktop {
     pub fn target(&self) -> Result<Handle> {
         match self.target {
             Some((h, pid, thread)) if win::pid(h) == (pid, thread) => Ok(h),
-            Some(_) => Err("Привязанное окно закрыто.".into()),
+            Some(_) => Err(text::BOUND_WINDOW_CLOSED.get().into()),
             None => Ok(0),
         }
     }
@@ -154,8 +155,8 @@ impl Desktop {
         )
     }
     fn packed(p: Point) -> Result<isize> {
-        let x = i16::try_from(p.x).map_err(|_| "X вне диапазона оконного сообщения.")?;
-        let y = i16::try_from(p.y).map_err(|_| "Y вне диапазона оконного сообщения.")?;
+        let x = i16::try_from(p.x).map_err(|_| text::MESSAGE_XRANGE.get())?;
+        let y = i16::try_from(p.y).map_err(|_| text::MESSAGE_YRANGE.get())?;
         Ok(((x as u16 as u32) | (y as u16 as u32) << 16) as isize)
     }
     fn mask(&self) -> usize {
@@ -191,7 +192,7 @@ impl Desktop {
     }
     fn key(&mut self, key: i32, down: bool) -> Result<()> {
         if !(1..=254).contains(&key) {
-            return Err("Код клавиши вне диапазона.".into());
+            return Err(text::KEY_RANGE.get().into());
         }
         let extended = matches!(key, 33..=40 | 45 | 46 | 91 | 92 | 111 | 163 | 165);
         if self.target()? == 0 {
@@ -287,7 +288,7 @@ impl Host for Desktop {
                             now.day, now.month, now.year
                         ));
                     }
-                    _ => return Err(format!("Неизвестная системная переменная {name}.")),
+                    _ => return Err(text::UNKNOWN_SYSTEM_VARIABLE.with(name)),
                 })
             }
         };
@@ -315,10 +316,10 @@ impl Host for Desktop {
         };
         let wait = |ms: i32| -> Result<()> {
             if ms < 0 {
-                return Err("Отрицательная задержка.".into());
+                return Err(text::NEGATIVE_DELAY.get().into());
             }
             if !control.wait(Duration::from_millis(ms as u64)) {
-                return Err("Остановлено.".into());
+                return Err(text::STOPPED.get().into());
             }
             Ok(())
         };
@@ -329,7 +330,7 @@ impl Host for Desktop {
             }
             "MOVER" => {
                 if self.target()? != 0 {
-                    return Err("MOVER в режиме привязки недоступен.".into());
+                    return Err(text::BOUND_MOVER.get().into());
                 }
                 Self::mouse(1, int(0)?, int(1)?, 0)?;
                 Value::default()
@@ -357,7 +358,7 @@ impl Host for Desktop {
                 let factor = if a.is_empty() { 1 } else { int(0)? };
                 let delta = factor
                     .checked_mul(if name == "WHEELUP" { 120 } else { -120 })
-                    .ok_or("Слишком большой шаг колеса.")?;
+                    .ok_or(text::WHEEL_RANGE.get())?;
                 let target = self.target()?;
                 if target == 0 {
                     Self::mouse(0x800, 0, 0, delta as u32)?;
@@ -367,7 +368,7 @@ impl Host for Desktop {
                         unsafe { win::ClientToScreen(target, &mut p) } != 0,
                         "ClientToScreen",
                     )?;
-                    let d = i16::try_from(delta).map_err(|_| "Слишком большой шаг колеса.")?;
+                    let d = i16::try_from(delta).map_err(|_| text::WHEEL_RANGE.get())?;
                     self.post(
                         0x20a,
                         (usize::from(d as u16) << 16) | self.mask(),
@@ -389,11 +390,11 @@ impl Host for Desktop {
                 let text = text(0)?;
                 let ms = if a.len() == 2 { int(1)? } else { 0 };
                 if ms < 0 {
-                    return Err("Отрицательная задержка.".into());
+                    return Err(text::NEGATIVE_DELAY.get().into());
                 }
                 for code in text.encode_utf16() {
                     if control.stopped() {
-                        return Err("Остановлено.".into());
+                        return Err(text::STOPPED.get().into());
                     }
                     if self.target()? != 0 {
                         self.post(0x102, usize::from(code), 1)?;
@@ -444,7 +445,7 @@ impl Host for Desktop {
                 if unsafe { win::GetForegroundWindow() } != w
                     && unsafe { win::SetForegroundWindow(w) } == 0
                 {
-                    return Err("Windows не разрешила вывести окно на передний план.".into());
+                    return Err(text::FOREGROUND_DENIED.get().into());
                 }
                 Value::default()
             }
@@ -452,7 +453,7 @@ impl Host for Desktop {
                 let w = h()?;
                 let state = int(1)?;
                 if !(0..=1).contains(&state) {
-                    return Err("Состояние окна должно быть 0 или 1.".into());
+                    return Err(text::WINDOW_STATE.get().into());
                 }
                 let iconic = unsafe { win::IsIconic(w) } != 0;
                 if iconic == (state == 1) {
@@ -616,7 +617,7 @@ impl Host for Desktop {
                 let frequency = int(0)?;
                 let ms = if a.len() == 2 { int(1)? } else { 333 };
                 if !(37..=32767).contains(&frequency) || !(0..=60000).contains(&ms) {
-                    return Err("Недопустимые параметры BEEP.".into());
+                    return Err(text::BEEP_PARAMETERS.get().into());
                 }
                 win::require(
                     unsafe { win::Beep(frequency as u32, ms as u32) } != 0,
@@ -637,7 +638,7 @@ impl Host for Desktop {
                 return self
                     .frame
                     .as_mut()
-                    .ok_or("Сначала выполните GETSCREEN.")?
+                    .ok_or(text::GETSCREEN_FIRST.get())?
                     .command(name, a, directory, control);
             }
         };

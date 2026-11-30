@@ -1,0 +1,29 @@
+// CmsDesk variation module, version 1.
+// Choose the order of two independent steps. $_RETURN1 is 1 or 2.
+SUB(variation_order, $first, $second)
+    // Use a lower bit of a wide draw so near-simultaneous runs can differ.
+    $_RETURN1 = 1 + RND(0, 2147483647) % 2
+    IF($_RETURN1 = 1)
+        PRINT("Порядок: ", $first, " → ", $second)
+    ELSE
+        PRINT("Порядок: ", $second, " → ", $first)
+    END_IF
+END_SUB
+
+SUB(variation_wait, $minimum, $maximum)
+    IF($minimum < 0 OR $maximum > 60000 OR $minimum > $maximum OR $minimum != INT($minimum) OR $maximum != INT($maximum))
+        PRINT("Пауза: задайте целые границы от 0 до 60000 мс. Минимум не должен быть больше максимума.")
+        HALT
+    END_IF
+    PRINT("Диапазон паузы: ", $minimum, "–", $maximum, " мс")
+    $minimum = RND($minimum, $maximum)
+    PRINT("Пауза: выбрано ", $minimum, " мс")
+    $maximum = $_MS
+    WAITMS($minimum)
+    PRINT("Пауза: прошло ", $_MS - $maximum, " мс")
+END_SUB
+
+SUB(variation_click, $label, $x, $y)
+    LCLICK($x, $y)
+    PRINT("Левый клик: ", $label, " (", $x, ", ", $y, "), отметка системного таймера ", $_MS, " мс")
+END_SUB

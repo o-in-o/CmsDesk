@@ -1,0 +1,318 @@
+#name "Репетиция выпуска"
+// Откройте файл в CmsDesk, нажмите «Схема» для просмотра или F5 для запуска.
+// Все четыре профиля работают с данными в памяти. Один такт — единица модели.
+// Строка задачи: имя|пул|слоты|длительность|приоритет|срок|сбоев|повторов|политика|зависимость A|зависимость B
+// Пулы: 0 — вычисления, 1 — ввод-вывод. Срок — последний допустимый такт завершения.
+// Политика success требует успеха зависимостей, settled ждёт любого исхода.
+// Дефис означает отсутствие зависимости. В строках допустимы ссылки вперёд.
+
+SUB(load_jobs)
+    $jobs[0]  = "checkout|1|1|2|95|10|0|0|success|-|-"
+    $jobs[1]  = "manifest|0|1|3|70|15|0|0|success|checkout|-"
+    $jobs[2]  = "assets|1|2|4|60|18|0|0|success|checkout|-"
+    $jobs[3]  = "build|0|2|6|90|25|0|0|success|manifest|-"
+    $jobs[4]  = "lint|0|1|3|75|23|0|0|success|manifest|-"
+    $jobs[5]  = "unit|0|1|4|70|35|1|2|success|build|-"
+    $jobs[6]  = "integration|1|2|5|80|39|0|0|success|build|assets"
+    $jobs[7]  = "package|0|2|4|95|49|0|0|success|unit|integration"
+    $jobs[8]  = "smoke|1|1|2|85|55|0|0|success|package|lint"
+    $jobs[9]  = "publish|1|1|3|100|60|0|0|success|smoke|-"
+    $jobs[10] = "mirror|1|1|3|80|68|3|1|success|publish|-"
+    $jobs[11] = "notify|0|1|1|65|71|0|0|success|mirror|-"
+    $jobs[12] = "archive|1|1|3|55|75|0|0|settled|mirror|notify"
+    $jobs[13] = "report|0|1|2|40|80|0|0|settled|archive|publish"
+    $job_count = ARRSIZE($jobs)
+END_SUB
+
+SUB(find_job, $query)
+    $found = -1
+    IF($query = "-")
+        // Дополнительная ячейка представляет уже выполненную пустую зависимость.
+        $found = $job_count
+    ELSE
+        FOR($find_index=0, $find_index<$job_count)
+            IF($names[$find_index] = $query)
+                $found = $find_index
+                BREAK
+            END_IF
+        END_CYC
+    END_IF
+END_SUB
+
+SUB(read_jobs)
+    FOR($row=0, $row<$job_count)
+        STRSEPARATE($jobs[$row], "|", $field)
+        IF(ARRSIZE($field) != 11)
+            PRINT("Конфигурация: неверное число полей в строке ", $row)
+            $config_error = 1
+            BREAK
+        END_IF
+        FOR($column=1, $column<=7)
+            $literal = $field[$column]
+            IF(STRLEN($literal) < 1 OR STRLEN($literal) > 4 OR STRFILTER($literal, "0123456789", 1) != $literal)
+                PRINT("Конфигурация: ожидалось целое число от 0 до 9999. Строка ", $row, ", поле ", $column)
+                $config_error = 1
+                BREAK
+            END_IF
+        END_CYC
+        IF($config_error != 0)
+            BREAK
+        END_IF
+        $names[$row] = $field[0]
+        $pool[$row] = NUM($field[1])
+        $slots[$row] = NUM($field[2])
+        $duration[$row] = NUM($field[3])
+        $priority[$row] = NUM($field[4])
+        $deadline[$row] = NUM($field[5])
+        $failures[$row] = NUM($field[6])
+        $retries[$row] = NUM($field[7])
+        $policy[$row] = $field[8]
+        $requires_a[$row] = $field[9]
+        $requires_b[$row] = $field[10]
+        $state[$row] = 0
+        $attempts[$row] = 0
+        $ready_at[$row] = -1
+        $retry_at[$row] = 0
+        $finish_at[$row] = 0
+        $sorted[$row] = 0
+    END_CYC
+END_SUB
+
+SUB(validate_jobs)
+    FOR($check=0, $check<$job_count)
+        find_job($names[$check])
+        IF($found != $check OR $names[$check] = "" OR $names[$check] = "-")
+            PRINT("Конфигурация: пустое или повторяющееся имя ", $names[$check])
+            $config_error = 1
+        END_IF
+        IF($pool[$check] > 1 OR $slots[$check] < 1 OR $duration[$check] < 1 OR $deadline[$check] < $duration[$check])
+            PRINT("Конфигурация: неверные параметры задачи ", $names[$check])
+            $config_error = 1
+        END_IF
+        IF($policy[$check] != "success" AND $policy[$check] != "settled")
+            PRINT("Конфигурация: неизвестная политика задачи ", $names[$check])
+            $config_error = 1
+        END_IF
+        find_job($requires_a[$check])
+        $dep_a[$check] = $found
+        find_job($requires_b[$check])
+        $dep_b[$check] = $found
+        IF($dep_a[$check] = -1 OR $dep_b[$check] = -1)
+            PRINT("Конфигурация: неизвестная зависимость задачи ", $names[$check])
+            $config_error = 1
+        END_IF
+    END_CYC
+END_SUB
+
+SUB(check_cycles)
+    $sorted_count = 0
+    $sort_progress = 1
+    $sorted[$job_count] = 1
+    WHILE($sorted_count < $job_count AND $sort_progress = 1)
+        $sort_progress = 0
+        FOR($sort=0, $sort<$job_count)
+            IF($sorted[$sort] = 0)
+                IF($sorted[$dep_a[$sort]] = 1 AND $sorted[$dep_b[$sort]] = 1)
+                    $sorted[$sort] = 1
+                    $sort_progress = 1
+                    INC($sorted_count)
+                END_IF
+            END_IF
+        END_CYC
+    END_CYC
+    IF($sorted_count < $job_count)
+        $config_error = 2
+        PRINT("Конфигурация: цикл зависимостей. Заблокированы:")
+        FOR($sort=0, $sort<$job_count)
+            IF($sorted[$sort] = 0)
+                PRINT("  ", $names[$sort])
+            END_IF
+        END_CYC
+    END_IF
+END_SUB
+
+// Состояния: 0 — ожидание, 1 — выполняется, 2 — успех, 3 — сбой,
+// 4 — пропуск из-за зависимости, 5 — пропуск срока, 6 — не хватает слотов.
+SUB(mark_done, $job, $outcome, $reason)
+    $state[$job] = $outcome
+    INC($done)
+    $totals[$outcome] = $totals[$outcome] + 1
+    PRINT("[", $tick, "] ", $names[$job], " — ", $reason)
+END_SUB
+
+SUB(finish_jobs)
+    FOR($running=0, $running<$job_count)
+        IF($state[$running] = 1 AND $finish_at[$running] = $tick)
+            $running_pool = $pool[$running]
+            $used[$running_pool] = $used[$running_pool] - $slots[$running]
+            IF($attempts[$running] > $failures[$running])
+                mark_done($running, 2, "успех")
+            ELSE
+                IF($attempts[$running] <= $retries[$running])
+                    $state[$running] = 0
+                    $ready_at[$running] = -1
+                    $retry_at[$running] = $tick + POW(2, $attempts[$running] - 1)
+                    INC($retry_count)
+                    PRINT("[", $tick, "] ", $names[$running], " — сбой, повтор с такта ", $retry_at[$running])
+                ELSE
+                    mark_done($running, 3, "исчерпаны повторы")
+                END_IF
+            END_IF
+        END_IF
+    END_CYC
+END_SUB
+
+SUB(update_queue)
+    $queue_changed = 1
+    WHILE($queue_changed = 1)
+        $queue_changed = 0
+        FOR($waiting=0, $waiting<$job_count)
+            IF($state[$waiting] = 0)
+                $parent_a = $state[$dep_a[$waiting]]
+                $parent_b = $state[$dep_b[$waiting]]
+                IF($policy[$waiting] = "success" AND ($parent_a > 2 OR $parent_b > 2))
+                    mark_done($waiting, 4, "сбой зависимости")
+                    $queue_changed = 1
+                ELSE
+                    IF($slots[$waiting] > $capacity[$pool[$waiting]])
+                        mark_done($waiting, 6, "недоступна требуемая ёмкость пула")
+                        $queue_changed = 1
+                    ELSE
+                        IF($tick + $duration[$waiting] > $deadline[$waiting])
+                            mark_done($waiting, 5, "невозможно уложиться в срок")
+                            $queue_changed = 1
+                        ELSE
+                            IF($ready_at[$waiting] < 0 AND $tick >= $retry_at[$waiting] AND $parent_a >= 2 AND $parent_b >= 2)
+                                $ready_at[$waiting] = $tick
+                            END_IF
+                        END_IF
+                    END_IF
+                END_IF
+            END_IF
+        END_CYC
+    END_CYC
+END_SUB
+
+SUB(select_job)
+    $selected = -1
+    FOR($candidate=0, $candidate<$job_count)
+        $candidate_pool = $pool[$candidate]
+        IF($state[$candidate] = 0 AND $ready_at[$candidate] >= 0 AND $used[$candidate_pool] + $slots[$candidate] <= $capacity[$candidate_pool])
+            $score = $priority[$candidate] + 2 * ($tick - $ready_at[$candidate])
+            IF($selected = -1)
+                $selected = $candidate
+                $best_score = $score
+            ELSE
+                IF($score > $best_score OR ($score = $best_score AND $deadline[$candidate] < $deadline[$selected]))
+                    $selected = $candidate
+                    $best_score = $score
+                END_IF
+            END_IF
+        END_IF
+    END_CYC
+END_SUB
+
+SUB(dispatch)
+    select_job()
+    WHILE($selected >= 0)
+        $state[$selected] = 1
+        $attempts[$selected] = $attempts[$selected] + 1
+        $finish_at[$selected] = $tick + $duration[$selected]
+        $selected_pool = $pool[$selected]
+        $used[$selected_pool] = $used[$selected_pool] + $slots[$selected]
+        IF($used[$selected_pool] > $peak[$selected_pool])
+            $peak[$selected_pool] = $used[$selected_pool]
+        END_IF
+        PRINT("[", $tick, "] ", $names[$selected], " — запуск №", $attempts[$selected], ", до такта ", $finish_at[$selected])
+        select_job()
+    END_CYC
+END_SUB
+
+SUB(simulate)
+    $tick = 0
+    $done = 0
+    $retry_count = 0
+    $used[0] = 0
+    $used[1] = 0
+    $peak[0] = 0
+    $peak[1] = 0
+    $state[$job_count] = 2
+    FOR($status=2, $status<=6)
+        $totals[$status] = 0
+    END_CYC
+    WHILE($done < $job_count AND $tick <= $tick_limit)
+        finish_jobs()
+        update_queue()
+        dispatch()
+        IF($done = $job_count)
+            BREAK
+        END_IF
+        INC($tick)
+    END_CYC
+    PRINT("Итог: успех ", $totals[2], ", сбои ", $totals[3], ", пропуски ", $totals[4], ", сроки ", $totals[5], ", ёмкость ", $totals[6], ", повторы ", $retry_count)
+    PRINT("Такт ", $tick, ". Пиковая занятость пулов: ", $peak[0], "/", $capacity[0], " и ", $peak[1], "/", $capacity[1])
+END_SUB
+
+SUB(run_profile, $profile)
+    $capacity[0] = 3
+    $capacity[1] = 2
+    $tick_limit = 90
+    $config_error = 0
+    $expected_error = 0
+    load_jobs()
+    SWITCH($profile)
+        CASE(0)
+            PRINT("=== Штатный выпуск с отказом зеркала ===")
+        CASE(1)
+            PRINT("=== Дефицит слотов и жёсткий срок ===")
+            $capacity[0] = 2
+            $capacity[1] = 1
+            $jobs[13] = "report|0|1|2|40|3|0|0|settled|archive|publish"
+        CASE(2)
+            PRINT("=== Циклическая зависимость ===")
+            $jobs[0] = "checkout|1|1|2|95|10|0|0|success|report|-"
+            $expected_error = 2
+        CASE(3)
+            PRINT("=== Неизвестная зависимость ===")
+            $jobs[0] = "checkout|1|1|2|95|10|0|0|success|missing|-"
+            $expected_error = 1
+    END_SWITCH
+    read_jobs()
+    IF($config_error = 0)
+        validate_jobs()
+    END_IF
+    IF($config_error = 0)
+        check_cycles()
+    END_IF
+    IF($config_error != $expected_error)
+        PRINT("Самопроверка: код проверки конфигурации ", $config_error, ", ожидался ", $expected_error)
+        INC($test_errors)
+    ELSE
+        IF($config_error = 0)
+            simulate()
+            IF($done != $job_count OR $used[0] != 0 OR $used[1] != 0)
+                PRINT("Самопроверка: остались незавершённые задачи или занятые слоты")
+                INC($test_errors)
+            END_IF
+            IF($profile = 0 AND ($state[9] != 2 OR $state[10] != 3 OR $state[11] != 4 OR $state[13] != 2 OR $retry_count != 2))
+                PRINT("Самопроверка: неожиданный исход штатного профиля")
+                INC($test_errors)
+            END_IF
+            IF($profile = 1 AND ($state[2] != 6 OR $state[9] != 4 OR $state[12] != 2 OR $state[13] != 5))
+                PRINT("Самопроверка: неожиданный исход профиля с дефицитом слотов")
+                INC($test_errors)
+            END_IF
+        END_IF
+    END_IF
+END_SUB
+
+$test_errors = 0
+FOR($profile_number=0, $profile_number<4)
+    run_profile($profile_number)
+END_CYC
+IF($test_errors = 0)
+    PRINT("Самопроверка: 4 профиля пройдены")
+ELSE
+    PRINT("Самопроверка: ошибок ", $test_errors)
+    HALT
+END_IF

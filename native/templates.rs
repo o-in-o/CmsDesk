@@ -1,34 +1,32 @@
+use crate::localization::{Translation, text};
 use crate::win::{self, Handle};
 
-pub const ITEMS: &[(&str, &str)] = &[
-    ("Пауза на секунду", "WAIT(1)"),
+pub const ITEMS: &[(Translation, &str)] = &[
+    (text::TEMPLATE_WAIT, "WAIT(1)"),
+    (text::TEMPLATE_CLICK, "LCLICK($_XMOUSE, $_YMOUSE)"),
+    (text::TEMPLATE_ENTER, "KEYPRESS(#ENTER)"),
+    (text::TEMPLATE_TYPING, "KEYSTRING(\"Текст\")"),
     (
-        "Щелчок в текущей позиции курсора",
-        "LCLICK($_XMOUSE, $_YMOUSE)",
-    ),
-    ("Нажатие клавиши Enter", "KEYPRESS(#ENTER)"),
-    ("Ввод строки", "KEYSTRING(\"Текст\")"),
-    (
-        "Условие IF с двумя ветками",
+        text::TEMPLATE_IF,
         "IF($ready = 1)\r\n    PRINT(\"Готово\")\r\nELSE\r\n    PRINT(\"Ожидание\")\r\nEND_IF",
     ),
     (
-        "Повторить пять раз",
+        text::TEMPLATE_REPEAT,
         "FOR($i=0, $i<5)\r\n    PRINT($i)\r\nEND_CYC",
     ),
     (
-        "Объявить и вызвать подпрограмму",
+        text::TEMPLATE_SUB,
         "SUB(say, $message)\r\n    PRINT($message)\r\nEND_SUB\r\nsay(\"Привет\")",
     ),
     (
-        "Записать цвет под курсором в журнал",
+        text::TEMPLATE_COLOR,
         "GETSCREEN\r\nPRINT(PXL($_XMOUSE, $_YMOUSE))",
     ),
     (
-        "Найти окно по заголовку",
+        text::TEMPLATE_WINDOW,
         "$window = WNDFIND(\"Заголовок\")\r\nPRINT($window)",
     ),
-    ("Записать значение в журнал", "PRINT($value)"),
+    (text::TEMPLATE_LOG, "PRINT($value)"),
 ];
 
 pub fn insert(source: Handle, template: &str) {
@@ -69,7 +67,7 @@ mod tests {
     fn every_template_is_valid_cms() {
         for (name, source) in super::ITEMS {
             crate::language::compile(source, std::path::Path::new("template.cms"))
-                .unwrap_or_else(|error| panic!("{name}: {error}"));
+                .unwrap_or_else(|error| panic!("{}: {error}", name.get()));
         }
     }
 

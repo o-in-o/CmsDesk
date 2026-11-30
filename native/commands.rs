@@ -1,4 +1,5 @@
 use crate::language::{Expr, MAX_ARRAY, MAX_TEXT, Result, Value, finite, flag, read_text};
+use crate::localization::text;
 use crate::vm::{Argument, Host, Vm};
 use std::{fs, io::Write, path::Path};
 
@@ -29,13 +30,13 @@ impl Command {
     pub fn validate(&self, args: &[Expr], need_value: bool) -> Result<()> {
         let len = args.len();
         if need_value && !self.function {
-            return Err(format!("{} не возвращает значение.", self.name));
+            return Err(text::NO_RETURN.with(self.name));
         }
         if !(self.min..=self.max).contains(&len)
             || matches!(self.name, "GETSCREEN" | "COLORMODE") && len != self.min && len != self.max
             || self.name == "LOGSHOW" && len == 2
         {
-            return Err(format!("Неверное число параметров {}.", self.name));
+            return Err(text::ARGUMENT_COUNT.with(self.name));
         }
         for &i in self.refs {
             if let Some(arg) = args.get(i) {
@@ -186,7 +187,7 @@ pub fn invoke<H: Host>(cmd: &Command, args: &[Expr], vm: &mut Vm<'_, H>) -> Resu
         for a in args {
             let s = a.eval(vm)?.to_string();
             if text.len() + s.len() > MAX_TEXT {
-                return Err("Строка превышает 1 МиБ.".into());
+                return Err(text::STRING_TOO_LARGE.get().into());
             }
             text.push_str(&s);
         }
@@ -255,7 +256,7 @@ pub fn invoke<H: Host>(cmd: &Command, args: &[Expr], vm: &mut Vm<'_, H>) -> Resu
             let lo = i64::from(int(vm, 0)?);
             let hi = i64::from(int(vm, 1)?);
             if hi < lo {
-                return Err("Обратный диапазон RND.".into());
+                return Err(text::RND_RANGE.get().into());
             }
             return number((lo + vm.random((hi - lo + 1) as u64) as i64) as f64);
         }
@@ -266,7 +267,7 @@ pub fn invoke<H: Host>(cmd: &Command, args: &[Expr], vm: &mut Vm<'_, H>) -> Resu
         "CHAR" => {
             return Value::text(
                 char::from_u32(int(vm, 0)? as u32)
-                    .ok_or("Неверный код символа.")?
+                    .ok_or(text::CHAR_CODE.get())?
                     .into(),
             );
         }
@@ -281,7 +282,7 @@ pub fn invoke<H: Host>(cmd: &Command, args: &[Expr], vm: &mut Vm<'_, H>) -> Resu
                 return Value::text(s);
             }
             if s.len() + s.matches(&from).count() * to.len().saturating_sub(from.len()) > MAX_TEXT {
-                return Err("Слишком длинный результат замены.".into());
+                return Err(text::REPLACEMENT_TOO_LONG.get().into());
             }
             return Value::text(s.replace(&from, &to));
         }
@@ -382,7 +383,7 @@ fn array_strings<S: AsRef<str>>(strings: impl IntoIterator<Item = S>) -> Result<
     let mut values = Vec::new();
     for s in strings {
         if values.len() == MAX_ARRAY {
-            return Err("Слишком много значений массива.".into());
+            return Err(text::ARRAY_SIZE.get().into());
         }
         values.push(Value::text(s.as_ref().into())?);
     }
@@ -401,7 +402,7 @@ fn files<H: Host>(n: &str, args: &[Expr], vm: &mut Vm<'_, H>) -> Result<Value> {
     let index = |vm: &mut Vm<'_, H>, i: usize| -> Result<usize> {
         let k = val(vm, i)?.integer()?;
         if k < 1 {
-            Err("Номера строк начинаются с 1.".into())
+            Err(text::LINE_NUMBER.get().into())
         } else {
             Ok(k as usize - 1)
         }
@@ -428,7 +429,7 @@ fn files<H: Host>(n: &str, args: &[Expr], vm: &mut Vm<'_, H>) -> Result<Value> {
             for value in vm.array(args[1].slot()?) {
                 let line = value.to_string();
                 if output.len() + line.len() > crate::language::MAX_SOURCE {
-                    return Err("Файл превышает 4 МиБ.".into());
+                    return Err(text::FILE_SIZE.get().into());
                 }
                 output.push_str(&line);
                 output.push_str("\r\n");
@@ -469,12 +470,12 @@ fn files<H: Host>(n: &str, args: &[Expr], vm: &mut Vm<'_, H>) -> Result<Value> {
             let i = index(vm, if new_line.is_some() { 2 } else { 1 })?;
             if let Some(ref line) = new_line {
                 if i > lines.len() {
-                    return Err("Позиция вставки вне файла.".into());
+                    return Err(text::INSERTION_BOUNDS.get().into());
                 }
                 lines.insert(i, line);
             } else {
                 if i >= lines.len() {
-                    return Err("Строка вне файла.".into());
+                    return Err(text::LINE_BOUNDS.get().into());
                 }
                 lines.remove(i);
             }

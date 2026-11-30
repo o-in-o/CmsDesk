@@ -1,3 +1,4 @@
+use crate::localization::text;
 use crate::{
     language::Result,
     win::{self, Handle, Point},
@@ -60,6 +61,27 @@ impl Recording {
             self.keys[index] = down;
         }
     }
+
+    fn remove_shortcut_modifiers(&mut self) {
+        while let Some(Event {
+            action: Action::Key(key @ (17 | 18 | 162..=165), true),
+            ..
+        }) = self.events.last()
+        {
+            let key = *key;
+            let event = self.events.pop().unwrap();
+            self.last -= event.since;
+            self.keys[key as usize] = self
+                .events
+                .iter()
+                .rev()
+                .find_map(|event| match event.action {
+                    Action::Key(saved, down) if saved == key => Some(down),
+                    _ => None,
+                })
+                .unwrap_or(false);
+        }
+    }
 }
 fn other(h: Handle) -> bool {
     let pid = win::pid(h).0;
@@ -112,10 +134,11 @@ unsafe extern "system" fn key(code: i32, w: usize, l: isize) -> isize {
                 let Some(s) = slot.as_mut() else {
                     return;
                 };
-                if event.vk == 119
+                if matches!(event.vk, 0x77 | 0x7a)
                     && down
                     && unsafe { win::GetAsyncKeyState(17) < 0 && win::GetAsyncKeyState(18) < 0 }
                 {
+                    s.remove_shortcut_modifiers();
                     return;
                 }
                 s.key(event.vk, down, outside);
@@ -127,10 +150,10 @@ unsafe extern "system" fn key(code: i32, w: usize, l: isize) -> isize {
 pub fn start(record_move: bool) -> Result<()> {
     let module = unsafe { win::GetModuleHandleW(std::ptr::null()) };
     let mouse = unsafe { win::SetWindowsHookExW(14, mouse, module, 0) };
-    win::require(mouse != 0, "Запись мыши")?;
+    win::require(mouse != 0, text::RECORD_MOUSE.get())?;
     let key = unsafe { win::SetWindowsHookExW(13, key, module, 0) };
     if key == 0 {
-        let err = win::require(false, "Запись клавиатуры");
+        let err = win::require(false, text::RECORD_KEYBOARD.get());
         unsafe {
             win::UnhookWindowsHookEx(mouse);
         }

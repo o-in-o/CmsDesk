@@ -1,4 +1,5 @@
 use crate::language::{MAX_ARRAY, Op, Result, Script, Slot, Value, finite};
+use crate::localization::text;
 use std::{
     collections::HashMap,
     io::Write,
@@ -20,14 +21,14 @@ impl Argument {
         if let Self::Value(v) = self {
             Ok(v)
         } else {
-            Err("Ожидалось значение.".into())
+            Err(text::EXPECTED_VALUE.get().into())
         }
     }
     pub fn slot(&self) -> Result<Slot> {
         if let Self::Reference(s) = self {
             Ok(*s)
         } else {
-            Err("Ожидалась переменная.".into())
+            Err(text::EXPECTED_VARIABLE.get().into())
         }
     }
 }
@@ -75,10 +76,18 @@ impl Control {
     pub fn stopped(&self) -> bool {
         self.state.load(Ordering::Acquire) == 2
     }
-    pub fn wait(&self, sleep: Duration) -> bool {
-        self.wait_until(Instant::now() + sleep)
+    pub fn step(&self) {
+        let _guard = self.lock.lock().unwrap();
+        if self.state.load(Ordering::Acquire) == 1 {
+            self.state.store(3, Ordering::Release);
+            self.changed.notify_all();
+        }
     }
-    fn wait_until(&self, mut until: Instant) -> bool {
+
+    pub fn wait(&self, sleep: Duration) -> bool {
+        self.wait_until(Instant::now() + sleep, None)
+    }
+    fn wait_until(&self, mut until: Instant, mut on_pause: Option<&mut dyn FnMut()>) -> bool {
         if self.state.load(Ordering::Acquire) == 0 && Instant::now() >= until {
             return true;
         }
@@ -86,8 +95,11 @@ impl Control {
         loop {
             match self.state.load(Ordering::Acquire) {
                 2 => return false,
-                1 => {
+                1 if on_pause.is_some() => {
                     let at = Instant::now();
+                    if let Some(report) = &mut on_pause {
+                        report();
+                    }
                     guard = self
                         .changed
                         .wait_while(guard, |_| self.state.load(Ordering::Acquire) == 1)
@@ -258,7 +270,7 @@ impl<'a, H: Host> Vm<'a, H> {
         }
         if let Some(v) = set {
             if self.dynamic.len() >= 100_000 && !self.dynamic.contains_key(&key) {
-                return Err("Слишком много переменных.".into());
+                return Err(text::TOO_MANY_VARIABLES.get().into());
             }
             self.dynamic.insert(key, v);
             return Ok(Value::default());
@@ -276,7 +288,7 @@ impl<'a, H: Host> Vm<'a, H> {
     }
     pub fn set_element(&mut self, s: Slot, i: i32, v: Value) -> Result<()> {
         if i < 0 || i as usize >= MAX_ARRAY {
-            return Err("Индекс массива вне диапазона.".into());
+            return Err(text::ARRAY_INDEX_RANGE.get().into());
         }
         let a = self.array_mut(s);
         let i = i as usize;
@@ -296,7 +308,7 @@ impl<'a, H: Host> Vm<'a, H> {
     }
     pub fn delay(&mut self, ms: f64) -> Result<()> {
         if !ms.is_finite() || !(0.0..=365.0 * 86_400_000.0).contains(&ms) {
-            return Err("Задержка вне диапазона.".into());
+            return Err(text::DELAY_RANGE.get().into());
         }
         self.fibers[self.current].wake = Instant::now() + Duration::from_millis(ms.ceil() as u64);
         Ok(())
@@ -354,7 +366,7 @@ impl<'a, H: Host> Vm<'a, H> {
             }
             Op::Sub(index, args) => {
                 if self.fibers[i].frames.len() >= 128 {
-                    return Err("Глубина вызовов подпрограмм превышает 128.".into());
+                    return Err(text::CALL_DEPTH.get().into());
                 }
                 let sub = &self.script.subs[*index];
                 let mut locals = Vec::with_capacity(args.len());
@@ -372,14 +384,14 @@ impl<'a, H: Host> Vm<'a, H> {
             }
             Op::Return => {
                 let f = &mut self.fibers[i];
-                let frame = f.frames.pop().ok_or("END_SUB без вызова.")?;
+                let frame = f.frames.pop().ok_or(text::RETURN_WITHOUT_CALL.get())?;
                 f.pc = frame.pc;
                 f.switches = frame.switches;
             }
             Op::Thread(id, state) => {
                 let state = state.eval(self)?.integer()?;
                 if !(0..=2).contains(&state) {
-                    return Err("Состояние потока должно быть 0, 1 или 2.".into());
+                    return Err(text::THREAD_STATE.get().into());
                 }
                 if state == 2 {
                     self.fibers[*id + 1] = Fiber::new(self.script.threads[*id].start, false);
@@ -413,56 +425,62 @@ impl<'a, H: Host> Vm<'a, H> {
         if self.script.code.is_empty() {
             return Ok(progress);
         }
-        if !self
-            .control
-            .wait(Duration::from_millis(u64::from(options.delay)))
-        {
+        let mut last = None;
+        if !self.wait_until(
+            Instant::now() + Duration::from_millis(u64::from(options.delay)),
+            last,
+        ) {
             progress.stopped = true;
             return Ok(progress);
         }
         let mut passes = 0u64;
         let mut ready = Instant::now();
         'run: while !self.halted {
-            if !self.control.wait_until(ready) {
+            if !self.wait_until(ready, last) {
                 progress.stopped = true;
                 break;
             }
             for i in 0..self.fibers.len() {
                 self.current = i;
                 for _ in 0..256 {
-                    let fiber = &mut self.fibers[i];
+                    let fiber = &self.fibers[i];
                     if !fiber.active || fiber.wake > ready {
                         break;
                     }
                     if self.halted {
                         break 'run;
                     }
-                    if self.control.stopped() {
+                    if self.control.state.load(Ordering::Acquire) == 1
+                        && !self.wait_until(ready, last)
+                        || self.control.stopped()
+                    {
                         progress.stopped = true;
                         break 'run;
                     }
-                    let pc = fiber.pc;
+                    let pc = self.fibers[i].pc;
                     let Some(ins) = self.script.code.get(pc) else {
                         if i != 0 || pc != self.script.code.len() {
-                            return Err("Выход за границы сценария.".into());
+                            return Err(text::SCRIPT_BOUNDS.get().into());
                         }
                         passes += 1;
                         if options.repeats != 0 && passes >= u64::from(options.repeats) {
                             break 'run;
                         }
-                        fiber.pc = 0;
+                        self.fibers[i].pc = 0;
                         if options.interval > 0 {
-                            fiber.wake =
+                            self.fibers[i].wake =
                                 Instant::now() + Duration::from_millis(u64::from(options.interval));
                             break;
                         }
                         continue;
                     };
-                    fiber.pc += 1;
+                    self.fibers[i].pc += 1;
                     progress.steps += 1;
                     if options.max_steps > 0 && progress.steps > options.max_steps {
-                        return Err("Достигнут предел инструкций.".into());
+                        return Err(text::INSTRUCTION_LIMIT.get().into());
                     }
+                    let stepping = self.control.state.load(Ordering::Acquire) == 3;
+                    last = Some((i, pc));
                     if let Err(e) = self.execute(&ins.op) {
                         if self.control.stopped() {
                             progress.stopped = true;
@@ -473,6 +491,18 @@ impl<'a, H: Host> Vm<'a, H> {
                             self.script.files[ins.file].display(),
                             ins.line
                         ));
+                    }
+                    if stepping
+                        && self
+                            .control
+                            .state
+                            .compare_exchange(3, 1, Ordering::AcqRel, Ordering::Acquire)
+                            .is_ok()
+                        && !self.halted
+                        && !self.wait_until(Instant::now(), last)
+                    {
+                        progress.stopped = true;
+                        break 'run;
                     }
                 }
             }
@@ -485,7 +515,7 @@ impl<'a, H: Host> Vm<'a, H> {
                 .min()
                 && next > ready
             {
-                if !self.control.wait_until(next) {
+                if !self.wait_until(next, last) {
                     progress.stopped = true;
                     break;
                 }
@@ -494,5 +524,84 @@ impl<'a, H: Host> Vm<'a, H> {
         }
         progress.close = self.close;
         Ok(progress)
+    }
+
+    fn wait_until(&mut self, until: Instant, last: Option<(usize, usize)>) -> bool {
+        self.control.wait_until(
+            until,
+            Some(&mut || {
+                let snapshot = self.variables(last.map_or(self.current, |(fiber, _)| fiber));
+                let location = last
+                    .map(|(_, pc)| {
+                        let ins = &self.script.code[pc];
+                        format!("{}\t{}", ins.line, self.script.files[ins.file].display())
+                    })
+                    .unwrap_or_default();
+                self.host.notice("variables", &snapshot);
+                self.host.notice("paused", &location);
+            }),
+        )
+    }
+
+    fn variables(&self, fiber: usize) -> String {
+        use std::fmt::Write as _;
+        fn preview(value: &Value) -> String {
+            match value {
+                Value::Number(number) => number.to_string(),
+                Value::Text(value) => {
+                    let end = value.floor_char_boundary(value.len().min(160));
+                    format!(
+                        "{:?}{}",
+                        &value[..end],
+                        if end < value.len() { "…" } else { "" }
+                    )
+                }
+            }
+        }
+        fn truncate(output: &mut String) -> bool {
+            if output.len() <= 7000 {
+                return false;
+            }
+            output.truncate(output.floor_char_boundary(7000));
+            output.push_str("\n…");
+            true
+        }
+        let mut output = String::new();
+        for (slot, name) in self.script.slots.iter().enumerate() {
+            let local = self.fibers[fiber].frames.last().and_then(|frame| {
+                frame
+                    .locals
+                    .iter()
+                    .find(|(index, _)| *index == slot)
+                    .map(|(_, value)| value)
+            });
+            let value = local.or(self.globals[slot].as_ref());
+            let array = self.arrays.get(&slot);
+            if let Some(value) = value {
+                let _ = writeln!(output, "{name} = {}", preview(value));
+            }
+            if let Some(array) = array {
+                let values = array
+                    .iter()
+                    .take(5)
+                    .map(preview)
+                    .collect::<Vec<_>>()
+                    .join(", ");
+                let tail = if array.len() > 5 { ", …" } else { "" };
+                let _ = writeln!(output, "{name}[{}] = [{values}{tail}]", array.len());
+            }
+            if truncate(&mut output) {
+                return output;
+            }
+        }
+        let mut dynamic = self.dynamic.iter().collect::<Vec<_>>();
+        dynamic.sort_unstable_by_key(|(name, _)| *name);
+        for (name, value) in dynamic {
+            let _ = writeln!(output, "{name} = {}", preview(value));
+            if truncate(&mut output) {
+                break;
+            }
+        }
+        output
     }
 }

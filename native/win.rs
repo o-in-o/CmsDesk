@@ -1,5 +1,6 @@
 #![allow(non_snake_case)]
 use crate::language::{MAX_TEXT, Result};
+use crate::localization::text;
 use std::{ffi::c_void, os::windows::ffi::OsStrExt, path::Path, ptr};
 
 pub type Handle = isize;
@@ -156,6 +157,7 @@ unsafe extern "system" {
     pub fn GetCursorPos(p: *mut Point) -> i32;
     pub fn SetCursorPos(x: i32, y: i32) -> i32;
     pub fn GetAsyncKeyState(key: i32) -> i16;
+    pub fn GetKeyState(key: i32) -> i16;
     pub fn GetSystemMetrics(index: i32) -> i32;
     pub fn SendInput(count: u32, events: *const Input, size: i32) -> u32;
     pub fn IsWindow(hwnd: Handle) -> i32;
@@ -186,6 +188,7 @@ unsafe extern "system" {
         flags: u32,
     ) -> i32;
     pub fn PostMessageW(hwnd: Handle, msg: u32, w: usize, l: isize) -> i32;
+    pub fn GetDlgCtrlID(hwnd: Handle) -> i32;
     pub fn SendMessageW(hwnd: Handle, msg: u32, w: usize, l: isize) -> isize;
     pub fn SendMessageTimeoutW(
         hwnd: Handle,
@@ -235,6 +238,14 @@ unsafe extern "system" {
     pub fn EnableWindow(hwnd: Handle, enable: i32) -> i32;
     pub fn LoadCursorW(instance: Handle, name: *const u16) -> Handle;
     pub fn LoadIconW(instance: Handle, name: *const u16) -> Handle;
+    pub fn LoadImageW(
+        instance: Handle,
+        name: *const u16,
+        kind: u32,
+        width: i32,
+        height: i32,
+        flags: u32,
+    ) -> Handle;
     pub fn MessageBoxW(hwnd: Handle, text: *const u16, title: *const u16, flags: u32) -> i32;
     pub fn RegisterHotKey(hwnd: Handle, id: i32, mods: u32, vk: u32) -> i32;
     pub fn UnregisterHotKey(hwnd: Handle, id: i32) -> i32;
@@ -380,15 +391,15 @@ pub fn title(hwnd: Handle) -> String {
 fn text_message(hwnd: Handle, message: u32, w: usize, l: isize) -> Result<isize> {
     let (process, thread) = pid(hwnd);
     if thread == 0 {
-        return Err("Элемент Windows закрыт.".into());
+        return Err(text::CONTROL_CLOSED.get().into());
     }
     if process == std::process::id() && thread != unsafe { GetCurrentThreadId() } {
-        return Err("Элемент находится в другом потоке исполнителя.".into());
+        return Err(text::CONTROL_OTHER_THREAD.get().into());
     }
     let mut result = 0;
     // Windows marshals these system messages across process boundaries.
     if unsafe { SendMessageTimeoutW(hwnd, message, w, l, 0x23, 250, &mut result) } == 0 {
-        return Err("Элемент Windows недоступен или не ответил за 250 мс.".into());
+        return Err(text::CONTROL_TIMEOUT.get().into());
     }
     Ok(result as isize)
 }
@@ -396,34 +407,34 @@ fn text_message(hwnd: Handle, message: u32, w: usize, l: isize) -> Result<isize>
 pub fn control_text(hwnd: Handle) -> Result<String> {
     let estimate = text_message(hwnd, 0x000e, 0, 0)?;
     if !(0..=MAX_TEXT as isize).contains(&estimate) {
-        return Err("Длина текста элемента вне допустимого диапазона CMS.".into());
+        return Err(text::CONTROL_TEXT_RANGE.get().into());
     }
     let mut size = (estimate as usize + 2).max(256);
     for _ in 0..2 {
         let mut buffer = vec![0u16; size];
         let copied = text_message(hwnd, 0x000d, size, buffer.as_mut_ptr() as isize)?;
         if copied < 0 || copied as usize >= size {
-            return Err("Элемент вернул неверную длину текста.".into());
+            return Err(text::CONTROL_TEXT_INVALID.get().into());
         }
         let copied = copied as usize;
         if copied + 1 < size {
             return Ok(String::from_utf16_lossy(&buffer[..copied]));
         }
         if size == MAX_TEXT + 2 {
-            return Err("Длина текста элемента превышает предел CMS.".into());
+            return Err(text::CONTROL_TEXT_LIMIT.get().into());
         }
         size = MAX_TEXT + 2;
     }
-    Err("Текст элемента изменился во время чтения.".into())
+    Err(text::CONTROL_TEXT_CHANGED.get().into())
 }
 
 pub fn set_control_text(hwnd: Handle, text: &str) -> Result<()> {
     if text.contains('\0') {
-        return Err("Текст элемента Windows не может содержать нулевой символ.".into());
+        return Err(text::CONTROL_TEXT_NUL.get().into());
     }
     let text = wide(text);
     if text_message(hwnd, 0x000c, 0, text.as_ptr() as isize)? <= 0 {
-        return Err("Элемент Windows отклонил изменение текста.".into());
+        return Err(text::CONTROL_TEXT_REJECTED.get().into());
     }
     Ok(())
 }
@@ -473,14 +484,19 @@ pub fn decode_1251(bytes: &[u8]) -> Result<String> {
     Ok(String::from_utf16_lossy(&decoded[..n as usize]))
 }
 pub fn md5(bytes: &[u8]) -> Result<String> {
+    hash::<16>("MD5", bytes)
+}
+pub fn sha256(bytes: &[u8]) -> Result<String> {
+    hash::<32>("SHA256", bytes)
+}
+fn hash<const N: usize>(name: &str, bytes: &[u8]) -> Result<String> {
     let mut algorithm = 0;
-    let status = unsafe {
-        BCryptOpenAlgorithmProvider(&mut algorithm, wide("MD5").as_ptr(), ptr::null(), 0)
-    };
+    let status =
+        unsafe { BCryptOpenAlgorithmProvider(&mut algorithm, wide(name).as_ptr(), ptr::null(), 0) };
     if status < 0 {
-        return Err(format!("BCrypt MD5: {status:#x}"));
+        return Err(format!("BCrypt {name}: {status:#x}"));
     }
-    let mut hash = [0; 16];
+    let mut hash = [0; N];
     let status = unsafe {
         let s = BCryptHash(
             algorithm,
@@ -489,7 +505,7 @@ pub fn md5(bytes: &[u8]) -> Result<String> {
             bytes.as_ptr(),
             bytes.len() as u32,
             hash.as_mut_ptr(),
-            16,
+            N as u32,
         );
         BCryptCloseAlgorithmProvider(algorithm, 0);
         s
@@ -524,7 +540,7 @@ pub fn save_file(path: &Path, bytes: &[u8]) -> Result<()> {
         require(
             unsafe { MoveFileExW(wide_path(&temporary).as_ptr(), wide_path(path).as_ptr(), 1) }
                 != 0,
-            "Сохранение файла",
+            text::SAVE_FILE.get(),
         )
     });
     if moved.is_err() {
@@ -534,7 +550,7 @@ pub fn save_file(path: &Path, bytes: &[u8]) -> Result<()> {
 }
 pub fn find_files(mask: &Path, dirs: bool) -> Result<Vec<String>> {
     let Some(pattern) = mask.file_name() else {
-        return Err("Ожидалась маска файлов.".into());
+        return Err(text::EXPECTED_FILE_PATTERN.get().into());
     };
     let pattern = pattern.to_string_lossy().to_lowercase();
     let dir = mask.parent().unwrap_or_else(|| Path::new("."));
@@ -549,7 +565,7 @@ pub fn find_files(mask: &Path, dirs: bool) -> Result<Vec<String>> {
             )
         {
             if values.len() >= crate::language::MAX_ARRAY {
-                return Err("Слишком много файлов.".into());
+                return Err(text::TOO_MANY_FILES.get().into());
             }
             values.push(name);
         }

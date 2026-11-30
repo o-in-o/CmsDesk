@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-labelledby="title">
+  <title id="title">Монограмма CD</title>
+  <path fill="#263EAF" d="M24 12H36v10H24a10 10 0 0 0 0 20h12v10H24a20 20 0 0 1 0-40Z"/>
+  <path fill="#263EAF" fill-rule="evenodd" d="M28 22h12a19 19 0 0 1 0 38H28V22Zm10 10v18h2a9 9 0 0 0 0-18Z" transform="translate(0 -4)"/>
+</svg>

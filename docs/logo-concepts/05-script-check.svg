@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-labelledby="title">
+  <title id="title">Проверка сценария</title>
+  <path fill="#263EAF" fill-rule="evenodd" d="M9 6h29l17 17v35H9V6Zm7 7v38h32V25H33V13H16Z"/>
+  <path fill="none" stroke="#263EAF" stroke-width="6" d="m23 36 6 6 12-11"/>
+</svg>

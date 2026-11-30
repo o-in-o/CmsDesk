@@ -1,3 +1,4 @@
+use crate::localization::text;
 use crate::{
     language::{MAX_TEXT, Result},
     vm::Control,
@@ -66,35 +67,33 @@ impl Drop for Http {
     }
 }
 pub fn get(url: &str, headers: &[String], control: &Control) -> Result<String> {
-    let (scheme, rest) = url
-        .split_once("://")
-        .ok_or("Ожидается URL с HTTP или HTTPS.")?;
+    let (scheme, rest) = url.split_once("://").ok_or(text::EXPECTED_URL.get())?;
     let secure = match scheme.to_ascii_lowercase().as_str() {
         "http" => false,
         "https" => true,
-        _ => return Err("Доступны HTTP и HTTPS.".into()),
+        _ => return Err(text::HTTP_SCHEMES.get().into()),
     };
     let rest = rest.split('#').next().unwrap_or(rest);
     let split = rest.find(['/', '?']).unwrap_or(rest.len());
     let (authority, path) = rest.split_at(split);
     if authority.is_empty() || authority.contains(['@', '\0']) || path.contains('\0') {
-        return Err("Неверный URL.".into());
+        return Err(text::INVALID_URL.get().into());
     }
     let default_port = if secure { 443 } else { 80 };
     let (host, port) = if let Some(inner) = authority.strip_prefix('[') {
-        let (host, suffix) = inner.split_once(']').ok_or("Неверный адрес IPv6.")?;
+        let (host, suffix) = inner.split_once(']').ok_or(text::INVALID_IPV6.get())?;
         let port = if suffix.is_empty() {
             default_port
         } else {
             suffix
                 .strip_prefix(':')
-                .ok_or("Неверный порт.")?
+                .ok_or(text::INVALID_PORT.get())?
                 .parse()
-                .map_err(|_| "Неверный порт.")?
+                .map_err(|_| text::INVALID_PORT.get())?
         };
         (host, port)
     } else if let Some((host, port)) = authority.rsplit_once(':') {
-        (host, port.parse().map_err(|_| "Неверный порт.")?)
+        (host, port.parse().map_err(|_| text::INVALID_PORT.get())?)
     } else {
         (authority, default_port)
     };
@@ -106,7 +105,7 @@ pub fn get(url: &str, headers: &[String], control: &Control) -> Result<String> {
     let mut header = String::new();
     for row in headers {
         if !row.contains(':') || row.contains(['\r', '\n', '\0']) {
-            return Err("Неверный HTTP-заголовок.".into());
+            return Err(text::INVALID_HTTP_HEADER.get().into());
         }
         header.push_str(row);
         header.push_str("\r\n");
@@ -177,7 +176,7 @@ pub fn get(url: &str, headers: &[String], control: &Control) -> Result<String> {
                 ptr::null_mut(),
             )
         } != 0,
-        "Код HTTP",
+        text::HTTP_STATUS.get(),
     )?;
     if !(200..300).contains(&status) {
         return Err(format!("HTTP {status}"));
@@ -186,7 +185,7 @@ pub fn get(url: &str, headers: &[String], control: &Control) -> Result<String> {
     let mut chunk = [0u8; 16384];
     loop {
         if control.stopped() {
-            return Err("Остановлено.".into());
+            return Err(text::STOPPED.get().into());
         }
         let mut n = 0;
         win::require(
@@ -204,7 +203,7 @@ pub fn get(url: &str, headers: &[String], control: &Control) -> Result<String> {
             break;
         }
         if all.len() + n as usize > MAX_TEXT {
-            return Err("Ответ HTTP превышает 1 МиБ.".into());
+            return Err(text::HTTP_SIZE.get().into());
         }
         all.extend_from_slice(&chunk[..n as usize]);
     }

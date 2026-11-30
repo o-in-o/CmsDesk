@@ -9,11 +9,18 @@ struct Model {
     position: (i32, i32),
     finds: usize,
     actions: Vec<String>,
+    mouse_read: Option<std::sync::mpsc::Sender<()>>,
+    debug: Option<std::sync::mpsc::Sender<String>>,
 }
 impl Host for Model {
     fn system(&mut self, n: &str) -> Result<Value> {
         match n {
-            "$_XMOUSE" => Ok(Value::Number(f64::from(self.position.0))),
+            "$_XMOUSE" => {
+                if let Some(read) = self.mouse_read.take() {
+                    let _ = read.send(());
+                }
+                Ok(Value::Number(f64::from(self.position.0)))
+            }
             "$_YMOUSE" => Ok(Value::Number(f64::from(self.position.1))),
             _ => Err(n.into()),
         }
@@ -21,6 +28,11 @@ impl Host for Model {
     fn notice(&mut self, kind: &str, text: &str) {
         if kind == "log" {
             self.log.push(text.into());
+        }
+        if matches!(kind, "variables" | "paused")
+            && let Some(debug) = &self.debug
+        {
+            let _ = debug.send(text.into());
         }
     }
     fn call(&mut self, n: &str, args: &[Argument], _: &Path, control: &Control) -> Result<Effect> {
@@ -93,7 +105,51 @@ fn bounded_and_located_errors() {
             .unwrap_err()
             .contains("test.cms(2)")
     );
-    assert!(run("$a[-1]=1").unwrap_err().contains("Индекс"));
+    assert!(run("$a[-1]=1").unwrap_err().contains("array index"));
+}
+
+#[test]
+fn step_executes_one_instruction_and_reports_variables() {
+    use std::{sync::mpsc, thread, time::Duration};
+
+    let script =
+        language::compile("$x=1\nWAITMS($_XMOUSE)\nPRINT(2)", Path::new("test.cms")).unwrap();
+    let control = Control::default();
+    let (observed, pause) = mpsc::channel();
+    control.set(1);
+    let (mouse_read, waiting) = mpsc::channel();
+    thread::scope(|scope| {
+        let run = scope.spawn(|| {
+            let model = Model {
+                position: (30_000, 0),
+                mouse_read: Some(mouse_read),
+                debug: Some(observed),
+                ..Model::default()
+            };
+            let mut vm = Vm::new(&script, model, Default::default(), &control);
+            let result = vm.run(RunOptions::default()).unwrap();
+            (result, vm.host.log)
+        });
+        let next = || pause.recv_timeout(Duration::from_secs(2));
+        let initial = (next(), next());
+        control.step();
+        let step = (next(), next());
+        control.set(0);
+        let started_wait = waiting.recv_timeout(Duration::from_secs(2));
+        control.set(1);
+        let waiting = (next(), next());
+        control.set(2);
+        let (result, log) = run.join().unwrap();
+        assert_eq!(initial.0.unwrap(), "");
+        assert_eq!(initial.1.unwrap(), "");
+        assert_eq!(step.0.unwrap(), "$X = 1\n");
+        assert_eq!(step.1.unwrap(), "1\ttest.cms");
+        started_wait.unwrap();
+        assert_eq!(waiting.0.unwrap(), "$X = 1\n");
+        assert_eq!(waiting.1.unwrap(), "2\ttest.cms");
+        assert!(result.stopped);
+        assert!(log.is_empty());
+    });
 }
 #[test]
 fn functions_and_references() {
@@ -101,7 +157,7 @@ fn functions_and_references() {
     assert!(
         run("WNDGETINFO(1,1,$b,$c,$d)")
             .unwrap_err()
-            .contains("переменной")
+            .contains("variable name")
     );
 }
 
@@ -124,7 +180,7 @@ fn thread_subroutines_are_local() {
         "SUB(global)\nEND_SUB\nTHREAD(t,0)\nglobal()\nEND_THREAD",
         "THREAD(a,0)\nSUB(local)\nEND_SUB\nEND_THREAD\nTHREAD(b,0)\nGOSUB(local)\nEND_THREAD",
     ] {
-        assert!(run(source).unwrap_err().contains("неизвестная команда"));
+        assert!(run(source).unwrap_err().contains("Unknown command"));
     }
 }
 
@@ -205,7 +261,7 @@ fn script_files_and_circular_import() {
     assert!(
         language::compile("#include \"library.cms\"", &tmp.0.join("test.cms"))
             .unwrap_err()
-            .contains("Цикл")
+            .contains("include cycle")
     );
     assert_eq!(std::fs::read_dir(&tmp.0).unwrap().count(), 3);
 }
@@ -372,6 +428,7 @@ fn win32_script_messages_keep_only_latest() {
                 interval: 0,
                 check: false,
                 autorun: false,
+                step: false,
             };
             request.send(child.stdin.as_mut().unwrap()).unwrap();
             let mut output = String::new();
@@ -550,7 +607,7 @@ fn win32_bound_input_and_stale_window() {
     unsafe {
         win::DestroyWindow(h);
     }
-    assert!(vm.host.target().unwrap_err().contains("закрыто"));
+    assert!(vm.host.target().unwrap_err().contains("closed"));
 }
 
 #[test]

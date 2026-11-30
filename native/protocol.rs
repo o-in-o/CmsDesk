@@ -1,3 +1,4 @@
+use crate::localization::{self, Locale, text};
 use crate::{
     desktop::Desktop,
     language::{self, MAX_SOURCE, Result},
@@ -23,6 +24,7 @@ pub struct Request {
     pub interval: u32,
     pub check: bool,
     pub autorun: bool,
+    pub step: bool,
 }
 impl Request {
     pub fn send(&self, mut w: impl Write) -> io::Result<()> {
@@ -39,7 +41,7 @@ impl Request {
             self.repeats,
             self.delay,
             self.interval,
-            u8::from(self.check) | u8::from(self.autorun) << 1
+            u8::from(self.check) | u8::from(self.autorun) << 1 | u8::from(self.step) << 2
         )?;
         w.write_all(path.as_bytes())?;
         w.write_all(self.arguments.as_bytes())?;
@@ -52,27 +54,31 @@ impl Request {
         r.take(1024).read_line(&mut header).map_err(e)?;
         let parts = header.split_ascii_whitespace().collect::<Vec<_>>();
         if parts.len() != 11 || parts[0] != "CMS2" || !header.ends_with('\n') {
-            return Err("Неверный запрос исполнителя.".into());
+            return Err(text::INVALID_WORKER_REQUEST.get().into());
         }
         let parse = |i: usize| {
             parts[i]
                 .parse::<u32>()
-                .map_err(|_| "Неверное число в запросе.".to_owned())
+                .map_err(|_| text::INVALID_REQUEST_NUMBER.get().to_owned())
         };
         let mut read_string = |i: usize, max: usize| -> Result<String> {
             let len = parse(i)? as usize;
             if len > max {
-                return Err("Превышен размер входных данных.".into());
+                return Err(text::REQUEST_TOO_LARGE.get().into());
             }
             let mut b = vec![0; len];
             r.read_exact(&mut b).map_err(e)?;
-            String::from_utf8(b).map_err(|_| "Ожидался UTF-8.".into())
+            String::from_utf8(b).map_err(|_| text::EXPECTED_UTF8.get().into())
         };
         let path = PathBuf::from(read_string(2, 131072)?);
         let arguments = read_string(3, 131072)?;
         let source = read_string(1, MAX_SOURCE)?;
         let options = parse(10)?;
-        let handle = |i: usize| parts[i].parse().map_err(|_| "Неверный HWND.".to_owned());
+        let handle = |i: usize| {
+            parts[i]
+                .parse()
+                .map_err(|_| text::INVALID_HWND.get().to_owned())
+        };
         Ok(Self {
             source,
             path,
@@ -85,6 +91,7 @@ impl Request {
             interval: parse(9)?,
             check: options & 1 != 0,
             autorun: options & 2 != 0,
+            step: options & 4 != 0,
         })
     }
 }
@@ -102,6 +109,10 @@ pub fn worker() -> Result<()> {
     let mut input = BufReader::new(io::stdin());
     let request = Request::load(&mut input)?;
     let control = Arc::new(Control::default());
+    if request.step {
+        control.set(1);
+        control.step();
+    }
     let remote = control.clone();
     thread::spawn(move || {
         let mut command = String::new();
@@ -116,11 +127,19 @@ pub fn worker() -> Result<()> {
                 Ok(_) => match command.trim_end() {
                     "pause" => remote.set(1),
                     "resume" => remote.set(0),
+                    "step" => remote.step(),
                     "stop" => {
                         remote.set(2);
                         break;
                     }
-                    _ => {}
+                    command => {
+                        if let Some(code) = command.strip_prefix("locale ")
+                            && let Some(locale) =
+                                Locale::ALL.into_iter().find(|locale| locale.code() == code)
+                        {
+                            localization::set_current(locale);
+                        }
+                    }
                 },
             }
         }
@@ -130,16 +149,12 @@ pub fn worker() -> Result<()> {
         notice(io::stdout(), "title", &script.title).map_err(|e| e.to_string())?;
     }
     if request.autorun && !script.autorun {
-        notice(io::stdout(), "status", "Сценарий открыт.").map_err(|e| e.to_string())?;
+        notice(io::stdout(), "state", "opened").map_err(|e| e.to_string())?;
         return Ok(());
     }
     if request.check {
-        notice(
-            io::stdout(),
-            "status",
-            &format!("Синтаксис проверен. Инструкций: {}.", script.code.len()),
-        )
-        .map_err(|e| e.to_string())?;
+        notice(io::stdout(), "checked", &script.code.len().to_string())
+            .map_err(|e| e.to_string())?;
         return Ok(());
     }
     let mut desktop = Desktop::new(request.owner, Box::new(io::stdout()));
@@ -153,7 +168,7 @@ pub fn worker() -> Result<()> {
         .to_owned();
     let mut vm = Vm::new(&script, desktop, dir, &control);
     vm.arguments = request.arguments;
-    vm.host.notice("status", "Выполняется");
+    vm.host.notice("state", "running");
     let result = vm.run(RunOptions {
         repeats: request.repeats,
         delay: request.delay,
@@ -161,11 +176,11 @@ pub fn worker() -> Result<()> {
         max_steps: 0,
     })?;
     vm.host.notice(
-        if result.close { "close" } else { "status" },
+        if result.close { "close" } else { "state" },
         if result.stopped {
-            "Остановлено."
+            "stopped"
         } else {
-            "Выполнение завершено."
+            "completed"
         },
     );
     vm.host.notice("steps", &result.steps.to_string());

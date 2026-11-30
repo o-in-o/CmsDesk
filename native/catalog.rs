@@ -1,31 +1,32 @@
 use crate::{
     language::Result,
+    localization::Translation,
     win::{self, Handle, Point},
 };
 
 #[derive(Clone, Copy)]
 pub struct Entry {
-    pub label: &'static str,
+    pub label: Translation,
     pub code: Option<&'static str>,
 }
 
 struct Group {
-    title: &'static str,
+    title: Translation,
     commands: &'static [Entry],
     groups: &'static [Group],
 }
 
 macro_rules! entries {
-    ($($name:literal $(=> $code:literal)?),* $(,)?) => { &[$(entry!($name $(=> $code)?)),*] };
+    ($($name:expr $(=> $code:literal)?),* $(,)?) => { &[$(entry!($name $(=> $code)?)),*] };
 }
 macro_rules! entry {
-    ($name:literal => $code:literal) => {
+    ($name:expr => $code:literal) => {
         Entry {
             label: $name,
             code: Some($code),
         }
     };
-    ($name:literal) => {
+    ($name:expr) => {
         Entry {
             label: $name,
             code: None,
@@ -33,58 +34,70 @@ macro_rules! entry {
     };
 }
 macro_rules! group {
-    ($title:literal, $entries:expr $(, $groups:expr)?) => {
+    ($title:expr, $entries:expr $(, $groups:expr)?) => {
         Group { title: $title, commands: $entries, groups: group!(@children $($groups)?) }
     };
     (@children $groups:expr) => { $groups };
     (@children) => { &[] };
 }
 macro_rules! keys {
-    ($($key:literal),* $(,)?) => { &[$(Entry { label: concat!("#", $key), code: Some(concat!("KEYPRESS(#", $key, ")")) }),*] };
+    ($($key:literal),* $(,)?) => { &[$(Entry { label: Translation::invariant(concat!("#", $key)), code: Some(concat!("KEYPRESS(#", $key, ")")) }),*] };
 }
 macro_rules! variables {
-    ($($name:literal),* $(,)?) => { &[$(Entry { label: concat!("$_", $name), code: Some(concat!("$value = $_", $name)) }),*] };
+    ($($name:literal),* $(,)?) => { &[$(Entry { label: Translation::invariant(concat!("$_", $name)), code: Some(concat!("$value = $_", $name)) }),*] };
+}
+
+macro_rules! label {
+    ($command:literal; $en:literal, $ru:literal, $es:literal, $zh:literal, $hi:literal) => {
+        Translation::new(
+            concat!($command, " · ", $en),
+            concat!($command, " · ", $ru),
+            concat!($command, " · ", $es),
+            concat!($command, " · ", $zh),
+            concat!($command, " · ", $hi),
+        )
+    };
 }
 
 const ROOT: Group = group!(
-    "Вставка",
-    entries!["Разделитель" => "// ──────────────────────────────"],
+    Translation::new("Insert", "Вставка", "Insertar", "插入", "डालें"),
+    entries![Translation::new("Separator", "Разделитель", "Separador", "分隔线", "विभाजक") => "// ──────────────────────────────"],
     &[
         group!(
-            "Мышь",
+            Translation::new("Mouse", "Мышь", "Ratón", "鼠标", "माउस"),
             entries![
-                "LCLICK · Левый щелчок" => "LCLICK(100, 100)",
-                "LCLICK · Щелчок под курсором" => "LCLICK($_XMOUSE, $_YMOUSE)",
-                "RCLICK · Правый щелчок" => "RCLICK(100, 100)",
-                "RCLICK · Щелчок под курсором" => "RCLICK($_XMOUSE, $_YMOUSE)",
-                "MCLICK · Средняя кнопка" => "MCLICK(100, 100)",
-                "DBLCLICK · Двойной щелчок" => "DBLCLICK(100, 100)",
-                "LDOWN · Зажать левую кнопку" => "LDOWN(100, 100)",
-                "LUP · Отпустить левую кнопку" => "LUP(100, 100)",
-                "RDOWN · Зажать правую кнопку" => "RDOWN(100, 100)",
-                "RUP · Отпустить правую кнопку" => "RUP(100, 100)",
-                "MDOWN · Зажать среднюю кнопку" => "MDOWN(100, 100)",
-                "MUP · Отпустить среднюю кнопку" => "MUP(100, 100)",
-                "MOVE · Переместить курсор" => "MOVE(100, 100)",
-                "MOVER · Сдвинуть курсор" => "MOVER(10, 0)",
-                "WHEELDOWN · Прокрутить вниз" => "WHEELDOWN(1)",
-                "WHEELUP · Прокрутить вверх" => "WHEELUP(1)",
+                label!("LCLICK"; "Left click", "Левый щелчок", "Clic izquierdo", "左键单击", "बायाँ क्लिक") => "LCLICK(100, 100)",
+                label!("LCLICK"; "Click at the pointer", "Щелчок под курсором", "Clic en la posición del puntero", "在指针处单击", "पॉइंटर की जगह पर क्लिक") => "LCLICK($_XMOUSE, $_YMOUSE)",
+                label!("RCLICK"; "Right click", "Правый щелчок", "Clic derecho", "右键单击", "दायाँ क्लिक") => "RCLICK(100, 100)",
+                label!("RCLICK"; "Click at the pointer", "Щелчок под курсором", "Clic en la posición del puntero", "在指针处单击", "पॉइंटर की जगह पर क्लिक") => "RCLICK($_XMOUSE, $_YMOUSE)",
+                label!("MCLICK"; "Middle click", "Средняя кнопка", "Clic central", "中键单击", "बीच वाले बटन से क्लिक") => "MCLICK(100, 100)",
+                label!("DBLCLICK"; "Double-click", "Двойной щелчок", "Doble clic", "双击", "डबल क्लिक") => "DBLCLICK(100, 100)",
+                label!("LDOWN"; "Hold the left button", "Зажать левую кнопку", "Mantener pulsado el botón izquierdo", "按住左键", "बायाँ बटन दबाए रखें") => "LDOWN(100, 100)",
+                label!("LUP"; "Release the left button", "Отпустить левую кнопку", "Soltar el botón izquierdo", "松开左键", "बायाँ बटन छोड़ें") => "LUP(100, 100)",
+                label!("RDOWN"; "Hold the right button", "Зажать правую кнопку", "Mantener pulsado el botón derecho", "按住右键", "दायाँ बटन दबाए रखें") => "RDOWN(100, 100)",
+                label!("RUP"; "Release the right button", "Отпустить правую кнопку", "Soltar el botón derecho", "松开右键", "दायाँ बटन छोड़ें") => "RUP(100, 100)",
+                label!("MDOWN"; "Hold the middle button", "Зажать среднюю кнопку", "Mantener pulsado el botón central", "按住中键", "बीच वाला बटन दबाए रखें") => "MDOWN(100, 100)",
+                label!("MUP"; "Release the middle button", "Отпустить среднюю кнопку", "Soltar el botón central", "松开中键", "बीच वाला बटन छोड़ें") => "MUP(100, 100)",
+                label!("MOVE"; "Move the pointer", "Переместить курсор", "Mover el puntero", "移动指针", "पॉइंटर ले जाएँ") => "MOVE(100, 100)",
+                label!("MOVER"; "Move the pointer by an offset", "Сдвинуть курсор", "Desplazar el puntero", "按偏移量移动指针", "पॉइंटर को तय दूरी से खिसकाएँ") => "MOVER(10, 0)",
+                label!("WHEELDOWN"; "Scroll down", "Прокрутить вниз", "Desplazar hacia abajo", "向下滚动", "नीचे स्क्रॉल करें") => "WHEELDOWN(1)",
+                label!("WHEELUP"; "Scroll up", "Прокрутить вверх", "Desplazar hacia arriba", "向上滚动", "ऊपर स्क्रॉल करें") => "WHEELUP(1)",
             ]
         ),
         group!(
-            "Клавиатура",
+            Translation::new("Keyboard", "Клавиатура", "Teclado", "键盘", "कीबोर्ड"),
             entries![
-                "KEYPRESS · Нажать клавишу" => "KEYPRESS(#A)",
-                "KEYDOWN · Зажать клавишу" => "KEYDOWN(#A)",
-                "KEYUP · Отпустить клавишу" => "KEYUP(#A)",
-                "KEYSTRING · Ввести строку" => "KEYSTRING(\"Текст\")",
-                "ISKEYDOWN · Проверить клавишу" => "$pressed = ISKEYDOWN(#A)",
-                "GETKEYSDOWN · Получить зажатые клавиши" => "GETKEYSDOWN($keys)",
-                "GETKBLAYOUT · Получить раскладку" => "$layout = GETKBLAYOUT($_HWND)",
-                "SETKBLAYOUT · Выбрать раскладку" => "SETKBLAYOUT($_HWND, 1033)",
+                label!("KEYPRESS"; "Press a key", "Нажать клавишу", "Pulsar una tecla", "按键", "कुंजी दबाएँ") => "KEYPRESS(#A)",
+                label!("KEYDOWN"; "Hold a key", "Зажать клавишу", "Mantener pulsada una tecla", "按住键", "कुंजी दबाए रखें") => "KEYDOWN(#A)",
+                label!("KEYUP"; "Release a key", "Отпустить клавишу", "Soltar una tecla", "松开键", "कुंजी छोड़ें") => "KEYUP(#A)",
+                label!("KEYSTRING"; "Type a string", "Ввести строку", "Escribir una cadena", "输入字符串", "स्ट्रिंग टाइप करें") => "KEYSTRING(\"Текст\")",
+                label!("ISKEYDOWN"; "Check a key’s state", "Проверить клавишу", "Comprobar el estado de una tecla", "检查按键状态", "कुंजी की स्थिति जाँचें") => "$pressed = ISKEYDOWN(#A)",
+                label!("GETKEYSDOWN"; "Get the keys held down", "Получить зажатые клавиши", "Obtener las teclas pulsadas", "获取按住的键", "दबी हुई कुंजियाँ पाएँ") => "GETKEYSDOWN($keys)",
+                label!("GETKBLAYOUT"; "Get the keyboard layout", "Получить раскладку", "Obtener la distribución del teclado", "获取键盘布局", "कीबोर्ड लेआउट पाएँ") => "$layout = GETKBLAYOUT($_HWND)",
+                label!("SETKBLAYOUT"; "Set the keyboard layout", "Выбрать раскладку", "Cambiar la distribución del teclado", "设置键盘布局", "कीबोर्ड लेआउट सेट करें") => "SETKBLAYOUT($_HWND, 1033)",
             ],
             &[group!(
-                "Набор клавиш",
+                Translation::new("Keys", "Набор клавиш", "Teclas", "按键", "कुंजियाँ"),
                 keys![
                     "SHIFT",
                     "CTRL",
@@ -114,18 +127,18 @@ const ROOT: Group = group!(
                 ],
                 &[
                     group!(
-                        "Цифры",
+                        Translation::new("Digits", "Цифры", "Dígitos", "数字", "अंक"),
                         keys!["0", "1", "2", "3", "4", "5", "6", "7", "8", "9"]
                     ),
                     group!(
-                        "Буквы",
+                        Translation::new("Letters", "Буквы", "Letras", "字母", "अक्षर"),
                         keys![
                             "A", "B", "C", "D", "E", "F", "G", "H", "I", "J", "K", "L", "M", "N",
                             "O", "P", "Q", "R", "S", "T", "U", "V", "W", "X", "Y", "Z"
                         ]
                     ),
                     group!(
-                        "F1–F12",
+                        Translation::invariant("F1–F12"),
                         keys![
                             "F1", "F2", "F3", "F4", "F5", "F6", "F7", "F8", "F9", "F10", "F11",
                             "F12"
@@ -135,182 +148,230 @@ const ROOT: Group = group!(
             )]
         ),
         group!(
-            "Экран",
+            Translation::new("Screen", "Экран", "Pantalla", "屏幕", "स्क्रीन"),
             entries![
-                "GETSCREEN · Снять экран в буфер" => "GETSCREEN",
-                "GETSCREEN · Снять область в буфер" => "GETSCREEN(0, 0, 100, 100)",
-                "SCREENSHOT · Сохранить снимок" => "SCREENSHOT",
-                "SCREENSHOTEX · Сохранить область" => "SCREENSHOTEX(0, 0, 100, 100, \"screen_\", 0)",
-                "SCREENSHOTFIX · Сохранить в заданный файл" => "SCREENSHOTFIX(0, 0, 100, 100, \"screen.bmp\")",
+                label!("GETSCREEN"; "Capture the screen to a buffer", "Снять экран в буфер", "Capturar la pantalla en el búfer", "将屏幕捕获到缓冲区", "स्क्रीन को बफ़र में कैप्चर करें") => "GETSCREEN",
+                label!("GETSCREEN"; "Capture an area to a buffer", "Снять область в буфер", "Capturar un área en el búfer", "将区域捕获到缓冲区", "स्क्रीन का क्षेत्र बफ़र में कैप्चर करें") => "GETSCREEN(0, 0, 100, 100)",
+                label!("SCREENSHOT"; "Save a screenshot", "Сохранить снимок", "Guardar una captura de pantalla", "保存屏幕截图", "स्क्रीनशॉट सहेजें") => "SCREENSHOT",
+                label!("SCREENSHOTEX"; "Save a screen area", "Сохранить область", "Guardar una región de la pantalla", "保存屏幕区域", "स्क्रीन का क्षेत्र सहेजें") => "SCREENSHOTEX(0, 0, 100, 100, \"screen_\", 0)",
+                label!("SCREENSHOTFIX"; "Save to a specified file", "Сохранить в заданный файл", "Guardar en el archivo indicado", "保存到指定文件", "तय फ़ाइल में सहेजें") => "SCREENSHOTFIX(0, 0, 100, 100, \"screen.bmp\")",
             ],
             &[
                 group!(
-                    "Поиск и пиксели",
+                    Translation::new(
+                        "Search and pixels",
+                        "Поиск и пиксели",
+                        "Búsqueda y píxeles",
+                        "查找和像素",
+                        "खोज और पिक्सेल"
+                    ),
                     entries![
-                        "PXL · Прочитать цвет" => "$color = PXL(10, 10)",
-                        "SCANPXL · Найти все пиксели цвета" => "SCANPXL($points, 0, 0, 100, 100, 255)",
-                        "SCANPICTURE · Найти все совпадения BMP" => "SCANPICTURE($points, 0, 0, 100, 100, \"image.bmp\")",
-                        "IF_PIXEL_IN · Проверить наличие цвета" => "IF_PIXEL_IN(0, 0, 100, 100, 255)\r\n    PRINT($_RETURN1, $_RETURN2)\r\nEND_IF",
-                        "IF_PICTURE_IN · Проверить наличие BMP" => "IF_PICTURE_IN(0, 0, 100, 100, \"image.bmp\")\r\n    PRINT($_RETURN1, $_RETURN2)\r\nEND_IF",
-                        "PXLCOUNT · Посчитать пиксели" => "$count = PXLCOUNT(0, 0, 100, 100, 255)",
-                        "PXLXOR · Вычислить XOR цветов" => "$hash = PXLXOR(0, 0, 100, 100)",
-                        "PXLCRC · Вычислить CRC32" => "$hash = PXLCRC(0, 0, 100, 100)",
-                        "PXLREPLACE · Заменить цвет" => "PXLREPLACE(0, 0, 100, 100, 255, 0)",
+                        label!("PXL"; "Read a color", "Прочитать цвет", "Leer un color", "读取颜色", "रंग पढ़ें") => "$color = PXL(10, 10)",
+                        label!("SCANPXL"; "Find all pixels of a color", "Найти все пиксели цвета", "Buscar todos los píxeles de un color", "查找指定颜色的所有像素", "किसी रंग के सभी पिक्सेल ढूँढें") => "SCANPXL($points, 0, 0, 100, 100, 255)",
+                        label!("SCANPICTURE"; "Find all BMP matches", "Найти все совпадения BMP", "Buscar todas las coincidencias BMP", "查找所有 BMP 匹配项", "सभी BMP मिलान ढूँढें") => "SCANPICTURE($points, 0, 0, 100, 100, \"image.bmp\")",
+                        label!("IF_PIXEL_IN"; "Check for a color", "Проверить наличие цвета", "Comprobar si hay un color", "检查是否存在指定颜色", "रंग की मौजूदगी जाँचें") => "IF_PIXEL_IN(0, 0, 100, 100, 255)\r\n    PRINT($_RETURN1, $_RETURN2)\r\nEND_IF",
+                        label!("IF_PICTURE_IN"; "Check for a BMP match", "Проверить наличие BMP", "Comprobar si hay una coincidencia BMP", "检查是否有 BMP 匹配项", "BMP मिलान जाँचें") => "IF_PICTURE_IN(0, 0, 100, 100, \"image.bmp\")\r\n    PRINT($_RETURN1, $_RETURN2)\r\nEND_IF",
+                        label!("PXLCOUNT"; "Count pixels", "Посчитать пиксели", "Contar píxeles", "统计像素", "पिक्सेल गिनें") => "$count = PXLCOUNT(0, 0, 100, 100, 255)",
+                        label!("PXLXOR"; "Compute the XOR of colors", "Вычислить XOR цветов", "Calcular el XOR de los colores", "计算颜色的异或", "रंगों का XOR निकालें") => "$hash = PXLXOR(0, 0, 100, 100)",
+                        label!("PXLCRC"; "Compute CRC32", "Вычислить CRC32", "Calcular CRC32", "计算 CRC32", "CRC32 निकालें") => "$hash = PXLCRC(0, 0, 100, 100)",
+                        label!("PXLREPLACE"; "Replace a color", "Заменить цвет", "Reemplazar un color", "替换颜色", "रंग बदलें") => "PXLREPLACE(0, 0, 100, 100, 255, 0)",
                     ]
                 ),
                 group!(
-                    "Цветокоррекция",
+                    Translation::new(
+                        "Color adjustments",
+                        "Цветокоррекция",
+                        "Ajustes de color",
+                        "颜色调整",
+                        "रंग समायोजन"
+                    ),
                     entries![
-                        "COLORMODE · Сократить палитру" => "COLORMODE(6, 0, 0, 100, 100)",
-                        "COLORGEN · Собрать цвет из RGB" => "$color = COLORGEN(255, 255, 255)",
-                        "COLORR · Красный канал" => "$red = COLORR($color)",
-                        "COLORG · Зелёный канал" => "$green = COLORG($color)",
-                        "COLORB · Синий канал" => "$blue = COLORB($color)",
+                        label!("COLORMODE"; "Reduce the palette", "Сократить палитру", "Reducir la paleta", "减少调色板颜色", "पैलेट में रंग घटाएँ") => "COLORMODE(6, 0, 0, 100, 100)",
+                        label!("COLORGEN"; "Build a color from RGB", "Собрать цвет из RGB", "Crear un color a partir de RGB", "用 RGB 生成颜色", "RGB से रंग बनाएँ") => "$color = COLORGEN(255, 255, 255)",
+                        label!("COLORR"; "Red channel", "Красный канал", "Canal rojo", "红色通道", "लाल चैनल") => "$red = COLORR($color)",
+                        label!("COLORG"; "Green channel", "Зелёный канал", "Canal verde", "绿色通道", "हरा चैनल") => "$green = COLORG($color)",
+                        label!("COLORB"; "Blue channel", "Синий канал", "Canal azul", "蓝色通道", "नीला चैनल") => "$blue = COLORB($color)",
                     ]
                 ),
             ]
         ),
         group!(
-            "Вычисления",
+            Translation::new("Calculations", "Вычисления", "Cálculos", "计算", "गणनाएँ"),
             entries![
-                "DEFINE · Объявить переменную" => "DEFINE($value, 0)",
-                "UNDEFINE · Удалить переменную" => "UNDEFINE($value)",
-                "INC · Изменить число" => "INC($value, 1)",
-                "RND · Выбрать число из диапазона" => "$value = RND(1, 5)",
-                "RNDFROM · Выбрать из списка" => "$value = RNDFROM(1, 3, 5)",
-                "DIST · Измерить расстояние" => "$value = DIST(0, 0, 3, 3)",
-                "ABS · Модуль" => "$value = ABS(-10)",
-                "INT · Целая часть" => "$value = INT(25.5)",
-                "NUM · Преобразовать в число" => "$value = NUM(\"25.5\")",
-                "SIN · Синус" => "$value = SIN(45)",
-                "COS · Косинус" => "$value = COS(45)",
-                "ARCSIN · Арксинус" => "$value = ARCSIN(0.5)",
-                "ARCCOS · Арккосинус" => "$value = ARCCOS(0.5)",
-                "SQRT · Квадратный корень" => "$value = SQRT(4)",
-                "POW · Степень" => "$value = POW(4, 2)",
-                "ROUND · Округлить" => "$value = ROUND(25.5, 0)",
-                "ARRPUSH · Добавить элемент" => "ARRPUSH($array, 123)",
-                "ARRPOP · Извлечь последний элемент" => "$value = ARRPOP($array)",
-                "ARRSIZE · Размер массива" => "$size = ARRSIZE($array)",
-                "ARRSORT · Отсортировать массив" => "ARRSORT($array)",
-                "TFREADARR · Загрузить массив" => "TFREADARR(\"input.txt\", $array)",
-                "TFWRITEARR · Сохранить массив" => "TFWRITEARR(\"output.txt\", $array)",
-                "STRSEPARATE · Разбить строку" => "STRSEPARATE(\"1:2:3\", \":\", $array)",
+                label!("DEFINE"; "Declare a variable", "Объявить переменную", "Declarar una variable", "声明变量", "वैरिएबल घोषित करें") => "DEFINE($value, 0)",
+                label!("UNDEFINE"; "Remove a variable", "Удалить переменную", "Eliminar una variable", "删除变量", "वैरिएबल हटाएँ") => "UNDEFINE($value)",
+                label!("INC"; "Change a number", "Изменить число", "Cambiar un número", "更改数值", "संख्या बदलें") => "INC($value, 1)",
+                label!("RND"; "Pick a number in a range", "Выбрать число из диапазона", "Elegir un número de un intervalo", "从范围内选取数值", "सीमा से संख्या चुनें") => "$value = RND(1, 5)",
+                label!("RNDFROM"; "Pick from a list", "Выбрать из списка", "Elegir de una lista", "从列表中选取", "सूची से चुनें") => "$value = RNDFROM(1, 3, 5)",
+                label!("DIST"; "Measure distance", "Измерить расстояние", "Medir la distancia", "测量距离", "दूरी मापें") => "$value = DIST(0, 0, 3, 3)",
+                label!("ABS"; "Absolute value", "Модуль", "Valor absoluto", "绝对值", "निरपेक्ष मान") => "$value = ABS(-10)",
+                label!("INT"; "Integer part", "Целая часть", "Parte entera", "整数部分", "पूर्णांक भाग") => "$value = INT(25.5)",
+                label!("NUM"; "Convert to a number", "Преобразовать в число", "Convertir en número", "转换为数值", "संख्या में बदलें") => "$value = NUM(\"25.5\")",
+                label!("SIN"; "Sine", "Синус", "Seno", "正弦", "साइन") => "$value = SIN(45)",
+                label!("COS"; "Cosine", "Косинус", "Coseno", "余弦", "कोसाइन") => "$value = COS(45)",
+                label!("ARCSIN"; "Arcsine", "Арксинус", "Arcoseno", "反正弦", "आर्कसाइन") => "$value = ARCSIN(0.5)",
+                label!("ARCCOS"; "Arccosine", "Арккосинус", "Arcocoseno", "反余弦", "आर्ककोसाइन") => "$value = ARCCOS(0.5)",
+                label!("SQRT"; "Square root", "Квадратный корень", "Raíz cuadrada", "平方根", "वर्गमूल") => "$value = SQRT(4)",
+                label!("POW"; "Raise to a power", "Степень", "Elevar a una potencia", "乘方", "घात निकालें") => "$value = POW(4, 2)",
+                label!("ROUND"; "Round a number", "Округлить", "Redondear un número", "舍入数值", "संख्या को राउंड करें") => "$value = ROUND(25.5, 0)",
+                label!("ARRPUSH"; "Append an item", "Добавить элемент", "Añadir un elemento", "追加元素", "आइटम जोड़ें") => "ARRPUSH($array, 123)",
+                label!("ARRPOP"; "Pop the last item", "Извлечь последний элемент", "Extraer el último elemento", "弹出末尾元素", "आखिरी आइटम निकालें") => "$value = ARRPOP($array)",
+                label!("ARRSIZE"; "Array size", "Размер массива", "Tamaño del arreglo", "数组大小", "ऐरे का आकार") => "$size = ARRSIZE($array)",
+                label!("ARRSORT"; "Sort an array", "Отсортировать массив", "Ordenar un arreglo", "对数组排序", "ऐरे को क्रम में लगाएँ") => "ARRSORT($array)",
+                label!("TFREADARR"; "Load an array", "Загрузить массив", "Cargar un arreglo", "加载数组", "ऐरे लोड करें") => "TFREADARR(\"input.txt\", $array)",
+                label!("TFWRITEARR"; "Save an array", "Сохранить массив", "Guardar un arreglo", "保存数组", "ऐरे सहेजें") => "TFWRITEARR(\"output.txt\", $array)",
+                label!("STRSEPARATE"; "Split a string", "Разбить строку", "Dividir una cadena", "拆分字符串", "स्ट्रिंग बाँटें") => "STRSEPARATE(\"1:2:3\", \":\", $array)",
             ]
         ),
         group!(
-            "Условия, циклы и подпрограммы",
+            Translation::new(
+                "Conditions, loops and subroutines",
+                "Условия, циклы и подпрограммы",
+                "Condiciones, bucles y subrutinas",
+                "条件、循环和子程序",
+                "शर्तें, लूप और सबरूटीन"
+            ),
             entries![
-                "IF · Условие" => "IF($value = 1)\r\n    PRINT($value)\r\nEND_IF",
-                "IF / ELSE · Две ветви" => "IF($value = 1)\r\n    PRINT(\"Да\")\r\nELSE\r\n    PRINT(\"Нет\")\r\nEND_IF",
-                "IF_KEYDOWN · Условие по клавише" => "IF_KEYDOWN(#ESC)\r\n    HALT\r\nEND_IF",
-                "SWITCH · Выбор варианта" => "SWITCH($value)\r\nCASE(1)\r\n    PRINT(1)\r\nDEFAULT\r\n    PRINT(0)\r\nEND_SWITCH",
-                "FOR · Цикл со счётчиком" => "FOR($i=0, $i<5)\r\n    PRINT($i)\r\nEND_CYC",
-                "WHILE · Цикл с условием" => "WHILE($i < 5)\r\n    INC($i, 1)\r\nEND_CYC",
-                "BREAK · Выйти из цикла" => "WHILE(1)\r\n    BREAK\r\nEND_CYC",
-                "SUB · Подпрограмма" => "SUB(work, $value)\r\n    PRINT($value)\r\nEND_SUB\r\nwork(1)",
-                "GOSUB · Вызов без аргументов" => "SUB(work)\r\n    PRINT(1)\r\nEND_SUB\r\nGOSUB(work)",
-                "THREAD · Поток и управление" => "THREAD(work, 0)\r\n    WAIT(1)\r\nEND_THREAD\r\nSETTHREAD(work, 1)\r\nWAIT(2)",
-                "IF_TIME · Синтаксис 4.13 не подтверждён",
+                label!("IF"; "Condition", "Условие", "Condición", "条件", "शर्त") => "IF($value = 1)\r\n    PRINT($value)\r\nEND_IF",
+                label!("IF / ELSE"; "Two branches", "Две ветви", "Dos ramas", "两个分支", "दो शाखाएँ") => "IF($value = 1)\r\n    PRINT(\"Да\")\r\nELSE\r\n    PRINT(\"Нет\")\r\nEND_IF",
+                label!("IF_KEYDOWN"; "Key state condition", "Условие по клавише", "Condición según una tecla", "按键状态条件", "कुंजी की स्थिति की शर्त") => "IF_KEYDOWN(#ESC)\r\n    HALT\r\nEND_IF",
+                label!("SWITCH"; "Select a case", "Выбор варианта", "Seleccionar un caso", "按分支选择", "केस चुनें") => "SWITCH($value)\r\nCASE(1)\r\n    PRINT(1)\r\nDEFAULT\r\n    PRINT(0)\r\nEND_SWITCH",
+                label!("FOR"; "Counted loop", "Цикл со счётчиком", "Bucle con contador", "计数循环", "काउंटर वाला लूप") => "FOR($i=0, $i<5)\r\n    PRINT($i)\r\nEND_CYC",
+                label!("WHILE"; "Conditional loop", "Цикл с условием", "Bucle condicional", "条件循环", "शर्त वाला लूप") => "WHILE($i < 5)\r\n    INC($i, 1)\r\nEND_CYC",
+                label!("BREAK"; "Exit a loop", "Выйти из цикла", "Salir de un bucle", "退出循环", "लूप से बाहर निकलें") => "WHILE(1)\r\n    BREAK\r\nEND_CYC",
+                label!("SUB"; "Subroutine", "Подпрограмма", "Subrutina", "子程序", "सबरूटीन") => "SUB(work, $value)\r\n    PRINT($value)\r\nEND_SUB\r\nwork(1)",
+                label!("GOSUB"; "Call without arguments", "Вызов без аргументов", "Llamada sin argumentos", "无参数调用", "बिना आर्ग्युमेंट के कॉल") => "SUB(work)\r\n    PRINT(1)\r\nEND_SUB\r\nGOSUB(work)",
+                label!("THREAD"; "Thread and control", "Поток и управление", "Hilo y control", "线程及控制", "थ्रेड और नियंत्रण") => "THREAD(work, 0)\r\n    WAIT(1)\r\nEND_THREAD\r\nSETTHREAD(work, 1)\r\nWAIT(2)",
+                label!("IF_TIME"; "4.13 syntax is unverified", "Синтаксис 4.13 не подтверждён", "Sintaxis de 4.13 sin verificar", "4.13 语法尚未验证", "4.13 सिंटैक्स की पुष्टि बाकी है"),
             ]
         ),
         group!(
-            "Строки и файлы",
+            Translation::new(
+                "Strings and files",
+                "Строки и файлы",
+                "Cadenas y archivos",
+                "字符串和文件",
+                "स्ट्रिंग और फ़ाइलें"
+            ),
             entries![
-                "SETVAR · Записать по имени" => "SETVAR(\"value\", 1)",
-                "GETVAR · Прочитать по имени" => "$value = GETVAR(\"value\")",
-                "CHAR · Символ по коду" => "$text = CHAR(65)",
-                "STR · Преобразовать в строку" => "$text = STR(123)",
-                "FROMCLIP · Прочитать буфер обмена" => "$text = FROMCLIP()",
-                "TOCLIP · Записать в буфер обмена" => "TOCLIP(\"Текст\")",
-                "HTTPGET · Выполнить HTTP GET" => "$response = HTTPGET(\"https://example.com/\")",
-                "HTTPPOST · Синтаксис 4.13 не подтверждён",
-                "INIREAD · Прочитать настройку" => "$value = INIREAD(\"config.ini\", \"name\", \"section\")",
-                "INIWRITE · Записать настройку" => "INIWRITE(\"config.ini\", \"name\", \"value\", \"section\")",
+                label!("SETVAR"; "Write by variable name", "Записать по имени", "Escribir por nombre de variable", "按变量名写入", "वैरिएबल के नाम से लिखें") => "SETVAR(\"value\", 1)",
+                label!("GETVAR"; "Read by variable name", "Прочитать по имени", "Leer por nombre de variable", "按变量名读取", "वैरिएबल के नाम से पढ़ें") => "$value = GETVAR(\"value\")",
+                label!("CHAR"; "Character from code", "Символ по коду", "Carácter a partir de su código", "从编码获取字符", "कोड से वर्ण पाएँ") => "$text = CHAR(65)",
+                label!("STR"; "Convert to a string", "Преобразовать в строку", "Convertir en cadena", "转换为字符串", "स्ट्रिंग में बदलें") => "$text = STR(123)",
+                label!("FROMCLIP"; "Read the clipboard", "Прочитать буфер обмена", "Leer el portapapeles", "读取剪贴板", "क्लिपबोर्ड पढ़ें") => "$text = FROMCLIP()",
+                label!("TOCLIP"; "Write to the clipboard", "Записать в буфер обмена", "Escribir en el portapapeles", "写入剪贴板", "क्लिपबोर्ड में लिखें") => "TOCLIP(\"Текст\")",
+                label!("HTTPGET"; "Send an HTTP GET request", "Выполнить HTTP GET", "Enviar una solicitud HTTP GET", "发送 HTTP GET 请求", "HTTP GET अनुरोध भेजें") => "$response = HTTPGET(\"https://example.com/\")",
+                label!("HTTPPOST"; "4.13 syntax is unverified", "Синтаксис 4.13 не подтверждён", "Sintaxis de 4.13 sin verificar", "4.13 语法尚未验证", "4.13 सिंटैक्स की पुष्टि बाकी है"),
+                label!("INIREAD"; "Read a setting", "Прочитать настройку", "Leer un ajuste", "读取设置", "सेटिंग पढ़ें") => "$value = INIREAD(\"config.ini\", \"name\", \"section\")",
+                label!("INIWRITE"; "Write a setting", "Записать настройку", "Escribir un ajuste", "写入设置", "सेटिंग लिखें") => "INIWRITE(\"config.ini\", \"name\", \"value\", \"section\")",
             ],
             &[
                 group!(
-                    "Функции строк",
+                    Translation::new(
+                        "String functions",
+                        "Функции строк",
+                        "Funciones de cadenas",
+                        "字符串函数",
+                        "स्ट्रिंग फ़ंक्शन"
+                    ),
                     entries![
-                        "STRLEN · Длина" => "$length = STRLEN(\"текст\")",
-                        "STRCUT · Фрагмент по длине" => "$text = STRCUT(\"текст\", 1, 3)",
-                        "STRCUT2 · Фрагмент по границам" => "$text = STRCUT2(\"текст\", 1, 3)",
-                        "STRFILTER · Отфильтровать символы" => "$text = STRFILTER(\"abc\", \"a\", 0)",
-                        "STRPOS · Найти подстроку" => "$position = STRPOS(\"текст\", \"кс\")",
-                        "STRCONCAT · Объединить строки" => "$text = STRCONCAT(\"а\", \"б\")",
-                        "STRREPLACE · Заменить подстроку" => "$text = STRREPLACE(\"abc\", \"a\", \"b\")",
-                        "STRMD5 · Вычислить MD5" => "$hash = STRMD5(\"текст\")",
-                        "STRSEPARATE · Разбить строку" => "STRSEPARATE(\"1:2:3\", \":\", $array)",
+                        label!("STRLEN"; "Length", "Длина", "Longitud", "长度", "लंबाई") => "$length = STRLEN(\"текст\")",
+                        label!("STRCUT"; "Substring by length", "Фрагмент по длине", "Subcadena por longitud", "按长度截取", "लंबाई से सबस्ट्रिंग निकालें") => "$text = STRCUT(\"текст\", 1, 3)",
+                        label!("STRCUT2"; "Substring by endpoints", "Фрагмент по границам", "Subcadena por límites", "按起止位置截取", "शुरुआत और अंत से सबस्ट्रिंग निकालें") => "$text = STRCUT2(\"текст\", 1, 3)",
+                        label!("STRFILTER"; "Filter characters", "Отфильтровать символы", "Filtrar caracteres", "过滤字符", "वर्ण फ़िल्टर करें") => "$text = STRFILTER(\"abc\", \"a\", 0)",
+                        label!("STRPOS"; "Find a substring", "Найти подстроку", "Buscar una subcadena", "查找子字符串", "सबस्ट्रिंग ढूँढें") => "$position = STRPOS(\"текст\", \"кс\")",
+                        label!("STRCONCAT"; "Join strings", "Объединить строки", "Unir cadenas", "连接字符串", "स्ट्रिंग जोड़ें") => "$text = STRCONCAT(\"а\", \"б\")",
+                        label!("STRREPLACE"; "Replace a substring", "Заменить подстроку", "Reemplazar una subcadena", "替换子字符串", "सबस्ट्रिंग बदलें") => "$text = STRREPLACE(\"abc\", \"a\", \"b\")",
+                        label!("STRMD5"; "Compute MD5", "Вычислить MD5", "Calcular MD5", "计算 MD5", "MD5 निकालें") => "$hash = STRMD5(\"текст\")",
+                        label!("STRSEPARATE"; "Split a string", "Разбить строку", "Dividir una cadena", "拆分字符串", "स्ट्रिंग बाँटें") => "STRSEPARATE(\"1:2:3\", \":\", $array)",
                     ]
                 ),
                 group!(
-                    "Текстовые файлы",
+                    Translation::new(
+                        "Text files",
+                        "Текстовые файлы",
+                        "Archivos de texto",
+                        "文本文件",
+                        "टेक्स्ट फ़ाइलें"
+                    ),
                     entries![
-                        "STRREADLN · Прочитать строку" => "$text = STRREADLN(\"input.txt\", 1)",
-                        "STRWRITELN · Записать строку" => "STRWRITELN(\"output.txt\", \"текст\", 0)",
-                        "TFREAD · Прочитать строку по номеру" => "$text = TFREAD(\"input.txt\", 1)",
-                        "TFWRITE · Записать строку по номеру" => "TFWRITE(\"output.txt\", \"текст\", 1)",
-                        "TFREADARR · Загрузить массив" => "TFREADARR(\"input.txt\", $array)",
-                        "TFWRITEARR · Сохранить массив" => "TFWRITEARR(\"output.txt\", $array)",
-                        "TFCOUNT · Посчитать строки" => "$count = TFCOUNT(\"input.txt\")",
-                        "TFDELETE · Удалить строку" => "TFDELETE(\"output.txt\", 1)",
-                        "TFCLEAR · Очистить файл" => "TFCLEAR(\"output.txt\", 0)",
+                        label!("STRREADLN"; "Read a line", "Прочитать строку", "Leer una línea", "读取一行", "पंक्ति पढ़ें") => "$text = STRREADLN(\"input.txt\", 1)",
+                        label!("STRWRITELN"; "Write a line", "Записать строку", "Escribir una línea", "写入一行", "पंक्ति लिखें") => "STRWRITELN(\"output.txt\", \"текст\", 0)",
+                        label!("TFREAD"; "Read a line by number", "Прочитать строку по номеру", "Leer una línea por su número", "按行号读取", "नंबर से पंक्ति पढ़ें") => "$text = TFREAD(\"input.txt\", 1)",
+                        label!("TFWRITE"; "Write a line by number", "Записать строку по номеру", "Escribir una línea por su número", "按行号写入", "नंबर से पंक्ति लिखें") => "TFWRITE(\"output.txt\", \"текст\", 1)",
+                        label!("TFREADARR"; "Load an array", "Загрузить массив", "Cargar un arreglo", "加载数组", "ऐरे लोड करें") => "TFREADARR(\"input.txt\", $array)",
+                        label!("TFWRITEARR"; "Save an array", "Сохранить массив", "Guardar un arreglo", "保存数组", "ऐरे सहेजें") => "TFWRITEARR(\"output.txt\", $array)",
+                        label!("TFCOUNT"; "Count lines", "Посчитать строки", "Contar líneas", "统计行数", "पंक्तियाँ गिनें") => "$count = TFCOUNT(\"input.txt\")",
+                        label!("TFDELETE"; "Delete a line", "Удалить строку", "Eliminar una línea", "删除一行", "पंक्ति हटाएँ") => "TFDELETE(\"output.txt\", 1)",
+                        label!("TFCLEAR"; "Clear a file", "Очистить файл", "Vaciar un archivo", "清空文件", "फ़ाइल खाली करें") => "TFCLEAR(\"output.txt\", 0)",
                     ]
                 ),
             ]
         ),
         group!(
-            "Окна WinAPI",
+            Translation::new(
+                "WinAPI windows",
+                "Окна WinAPI",
+                "Ventanas de WinAPI",
+                "WinAPI 窗口",
+                "WinAPI विंडो"
+            ),
             entries![
-                "HGET · Окно по координатам" => "$window = HGET($_XMOUSE, $_YMOUSE)",
-                "HSET · Привязать выполнение к окну" => "HSET($window, 1)",
-                "HSET · Снять привязку" => "HSET(0, 0)",
-                "HGETTEXT · Прочитать текст элемента" => "$text = HGETTEXT($window)",
-                "HSETTEXT · Задать текст элемента" => "HSETTEXT($window, \"Текст\")",
-                "HGETPID · Получить PID окна" => "$pid = HGETPID($window)",
-                "WNDFIND · Найти окно по заголовку" => "$window = WNDFIND(\"Заголовок\")",
-                "WNDPOS · Переместить окно" => "WNDPOS($window, 100, 100)",
-                "WNDSIZE · Изменить размер окна" => "WNDSIZE($window, 800, 600)",
-                "WNDSTATE · Изменить состояние окна" => "WNDSTATE($window, 1)",
-                "WNDGETINFO · Прочитать геометрию" => "WNDGETINFO($window, $x, $y, $width, $height)",
-                "WNDSETINFO · Задать геометрию" => "WNDSETINFO($window, 100, 100, 800, 600)",
-                "WNDBUMP · Активировать окно" => "WNDBUMP($window)",
-                "WNDACTIVATE · Активировать окно" => "WNDACTIVATE($window)",
-                "SENDMESSAGE · Синхронное сообщение" => "SENDMESSAGE($_HWND_SELF, 1024, 1, 2)",
-                "POSTMESSAGE · Сообщение через очередь" => "POSTMESSAGE($_HWND_SELF, 1024, 1, 2)",
-                "GETMESSAGE · Прочитать сообщение" => "GETMESSAGE($w, $l, $fresh)",
+                label!("HGET"; "Find a window at a point", "Окно по координатам", "Buscar la ventana en un punto", "按坐标查找窗口", "निर्देशांक पर विंडो ढूँढें") => "$window = HGET($_XMOUSE, $_YMOUSE)",
+                label!("HSET"; "Target a window", "Привязать выполнение к окну", "Vincular a una ventana", "绑定到窗口", "विंडो को लक्ष्य बनाएँ") => "HSET($window, 1)",
+                label!("HSET"; "Clear the target window", "Снять привязку", "Quitar el vínculo con la ventana", "取消窗口绑定", "लक्ष्य विंडो हटाएँ") => "HSET(0, 0)",
+                label!("HGETTEXT"; "Read a control’s text", "Прочитать текст элемента", "Leer el texto de un control", "读取控件文本", "कंट्रोल का टेक्स्ट पढ़ें") => "$text = HGETTEXT($window)",
+                label!("HSETTEXT"; "Set a control’s text", "Задать текст элемента", "Cambiar el texto de un control", "设置控件文本", "कंट्रोल का टेक्स्ट सेट करें") => "HSETTEXT($window, \"Текст\")",
+                label!("HGETPID"; "Get a window’s process ID", "Получить PID окна", "Obtener el PID de una ventana", "获取窗口的进程 ID", "विंडो का प्रोसेस ID पाएँ") => "$pid = HGETPID($window)",
+                label!("WNDFIND"; "Find a window by title", "Найти окно по заголовку", "Buscar una ventana por su título", "按标题查找窗口", "शीर्षक से विंडो ढूँढें") => "$window = WNDFIND(\"Заголовок\")",
+                label!("WNDPOS"; "Move a window", "Переместить окно", "Mover una ventana", "移动窗口", "विंडो खिसकाएँ") => "WNDPOS($window, 100, 100)",
+                label!("WNDSIZE"; "Resize a window", "Изменить размер окна", "Cambiar el tamaño de una ventana", "调整窗口大小", "विंडो का आकार बदलें") => "WNDSIZE($window, 800, 600)",
+                label!("WNDSTATE"; "Set a window’s state", "Изменить состояние окна", "Cambiar el estado de una ventana", "设置窗口状态", "विंडो की स्थिति सेट करें") => "WNDSTATE($window, 1)",
+                label!("WNDGETINFO"; "Get position and size", "Прочитать геометрию", "Obtener la posición y el tamaño", "获取位置和大小", "जगह और आकार पाएँ") => "WNDGETINFO($window, $x, $y, $width, $height)",
+                label!("WNDSETINFO"; "Set position and size", "Задать геометрию", "Cambiar la posición y el tamaño", "设置位置和大小", "जगह और आकार सेट करें") => "WNDSETINFO($window, 100, 100, 800, 600)",
+                label!("WNDBUMP"; "Activate a window", "Активировать окно", "Activar una ventana", "激活窗口", "विंडो सक्रिय करें") => "WNDBUMP($window)",
+                label!("WNDACTIVATE"; "Activate a window", "Активировать окно", "Activar una ventana", "激活窗口", "विंडो सक्रिय करें") => "WNDACTIVATE($window)",
+                label!("SENDMESSAGE"; "Send a synchronous message", "Синхронное сообщение", "Enviar un mensaje síncrono", "发送同步消息", "सिंक्रोनस संदेश भेजें") => "SENDMESSAGE($_HWND_SELF, 1024, 1, 2)",
+                label!("POSTMESSAGE"; "Post a queued message", "Сообщение через очередь", "Poner un mensaje en cola", "将消息加入队列", "संदेश कतार में डालें") => "POSTMESSAGE($_HWND_SELF, 1024, 1, 2)",
+                label!("GETMESSAGE"; "Read a message", "Прочитать сообщение", "Leer un mensaje", "读取消息", "संदेश पढ़ें") => "GETMESSAGE($w, $l, $fresh)",
             ]
         ),
         group!(
-            "Журнал",
+            Translation::new("Log", "Журнал", "Registro", "日志", "लॉग"),
             entries![
-                "PRINT · Вывести значение" => "PRINT($value)",
-                "LOGWRITE · Записать сообщение" => "LOGWRITE(\"Сообщение\")",
-                "LOGCLEAR · Очистить журнал" => "LOGCLEAR",
-                "LOGSHOW · Показать журнал" => "LOGSHOW(1)",
-                "LOGSHOW · Скрыть журнал" => "LOGSHOW(0)",
+                label!("PRINT"; "Print a value", "Вывести значение", "Mostrar un valor", "输出数值", "मान प्रिंट करें") => "PRINT($value)",
+                label!("LOGWRITE"; "Log a message", "Записать сообщение", "Registrar un mensaje", "记录消息", "संदेश लॉग करें") => "LOGWRITE(\"Сообщение\")",
+                label!("LOGCLEAR"; "Clear the log", "Очистить журнал", "Borrar el registro", "清空日志", "लॉग साफ़ करें") => "LOGCLEAR",
+                label!("LOGSHOW"; "Show the log", "Показать журнал", "Mostrar el registro", "显示日志", "लॉग दिखाएँ") => "LOGSHOW(1)",
+                label!("LOGSHOW"; "Hide the log", "Скрыть журнал", "Ocultar el registro", "隐藏日志", "लॉग छिपाएँ") => "LOGSHOW(0)",
             ]
         ),
         group!(
-            "Сигналы",
+            Translation::new("Alerts", "Сигналы", "Alertas", "提示", "अलर्ट"),
             entries![
-                "SOUND · Воспроизвести WAV" => "SOUND(\"sound.wav\")",
-                "BEEP · Издать сигнал" => "BEEP(800, 200)",
-                "HINTPOPUP · Показать уведомление" => "HINTPOPUP(\"Сообщение\", \"Заголовок\")",
-                "TRAYSAY · Синтаксис 4.13 не подтверждён",
+                label!("SOUND"; "Play a WAV file", "Воспроизвести WAV", "Reproducir un archivo WAV", "播放 WAV 文件", "WAV फ़ाइल चलाएँ") => "SOUND(\"sound.wav\")",
+                label!("BEEP"; "Play a beep", "Издать сигнал", "Emitir un pitido", "播放蜂鸣声", "बीप बजाएँ") => "BEEP(800, 200)",
+                label!("HINTPOPUP"; "Show a notification", "Показать уведомление", "Mostrar una notificación", "显示通知", "सूचना दिखाएँ") => "HINTPOPUP(\"Сообщение\", \"Заголовок\")",
+                label!("TRAYSAY"; "4.13 syntax is unverified", "Синтаксис 4.13 не подтверждён", "Sintaxis de 4.13 sin verificar", "4.13 语法尚未验证", "4.13 सिंटैक्स की पुष्टि बाकी है"),
             ]
         ),
         group!(
-            "Задержки",
+            Translation::new("Delays", "Задержки", "Esperas", "延时", "विलंब"),
             entries![
-                "50 мс" => "WAITMS(50)", "100 мс" => "WAITMS(100)", "300 мс" => "WAITMS(300)",
-                "500 мс" => "WAITMS(500)", "1 секунда" => "WAIT(1)", "1 минута" => "WAIT(60)",
-                "5 минут" => "WAIT(300)", "10 минут" => "WAIT(600)", "15 минут" => "WAIT(900)",
-                "30 минут" => "WAIT(1800)", "1 час" => "WAIT(3600)",
+                Translation::new("50 ms", "50 мс", "50 ms", "50 毫秒", "50 मि.से.") => "WAITMS(50)", Translation::new("100 ms", "100 мс", "100 ms", "100 毫秒", "100 मि.से.") => "WAITMS(100)", Translation::new("300 ms", "300 мс", "300 ms", "300 毫秒", "300 मि.से.") => "WAITMS(300)",
+                Translation::new("500 ms", "500 мс", "500 ms", "500 毫秒", "500 मि.से.") => "WAITMS(500)", Translation::new("1 second", "1 секунда", "1 segundo", "1 秒", "1 सेकंड") => "WAIT(1)", Translation::new("1 minute", "1 минута", "1 minuto", "1 分钟", "1 मिनट") => "WAIT(60)",
+                Translation::new("5 minutes", "5 минут", "5 minutos", "5 分钟", "5 मिनट") => "WAIT(300)", Translation::new("10 minutes", "10 минут", "10 minutos", "10 分钟", "10 मिनट") => "WAIT(600)", Translation::new("15 minutes", "15 минут", "15 minutos", "15 分钟", "15 मिनट") => "WAIT(900)",
+                Translation::new("30 minutes", "30 минут", "30 minutos", "30 分钟", "30 मिनट") => "WAIT(1800)", Translation::new("1 hour", "1 час", "1 hora", "1 小时", "1 घंटा") => "WAIT(3600)",
             ]
         ),
         group!(
-            "Системные переменные",
+            Translation::new(
+                "System variables",
+                "Системные переменные",
+                "Variables del sistema",
+                "系统变量",
+                "सिस्टम वैरिएबल"
+            ),
             variables![
                 "XMOUSE",
                 "YMOUSE",
@@ -342,28 +403,28 @@ const ROOT: Group = group!(
             ]
         ),
         group!(
-            "Прочее",
+            Translation::new("Miscellaneous", "Прочее", "Otros", "其他", "अन्य"),
             entries![
-                "#name · Название сценария" => "#name \"Сценарий\"",
-                "#include · Подключить файл" => "// #include \"library.cms\"",
-                "#logfile · Сохранить журнал" => "#logfile \"journal.txt\"",
-                "#autorun · Запускать при открытии извне" => "#autorun",
-                "#define · Подставить значение" => "#define delay:100\r\nWAITMS(delay)",
-                "EXECUTE · Открыть внешний файл" => "EXECUTE(\"document.txt\")",
-                "INPUTBOX · Запросить строку" => "$text = INPUTBOX(\"Введите текст\", \"\", 10)",
-                "DIALOGBOX · Показать диалог" => "$answer = DIALOGBOX(\"Продолжить?\", 4, 2)",
-                "MSGBOX · Показать сообщение" => "MSGBOX(\"Готово\")",
-                "RADIOBOX · Выбрать вариант" => "$answer = RADIOBOX(\"Выберите вариант\", \"Первый\", \"Второй\")",
-                "GETFILELIST · Получить список файлов" => "GETFILELIST($files)",
-                "GETDIRLIST · Получить список каталогов" => "GETDIRLIST($directories)",
-                "GOTO · Перейти к метке" => "GOTO(next)\r\nPRINT(\"Пропущено\")\r\nnext:",
-                "HALT · Остановить сценарий" => "HALT",
-                "HALT(1) · Остановить и закрыть" => "HALT(1)",
-                "CALL · Старые плагины пока недоступны",
-                "READMEM · Пока недоступна",
-                "WRITEMEM · Пока недоступна",
-                "#ps2_mouse · Требуется старый драйвер",
-                "#ps2_keyboard · Требуется старый драйвер",
+                label!("#name"; "Script title", "Название сценария", "Título del script", "脚本标题", "स्क्रिप्ट का शीर्षक") => "#name \"Сценарий\"",
+                label!("#include"; "Include a file", "Подключить файл", "Incluir un archivo", "包含文件", "फ़ाइल शामिल करें") => "// #include \"library.cms\"",
+                label!("#logfile"; "Save the log", "Сохранить журнал", "Guardar el registro", "保存日志", "लॉग सहेजें") => "#logfile \"journal.txt\"",
+                label!("#autorun"; "Run when opened externally", "Запускать при открытии извне", "Ejecutar al abrir el script externamente", "从外部打开时运行", "बाहर से खोलने पर चलाएँ") => "#autorun",
+                label!("#define"; "Substitute a value", "Подставить значение", "Sustituir un valor", "替换值", "मान प्रतिस्थापित करें") => "#define delay:100\r\nWAITMS(delay)",
+                label!("EXECUTE"; "Open an external file", "Открыть внешний файл", "Abrir un archivo externo", "打开外部文件", "बाहरी फ़ाइल खोलें") => "EXECUTE(\"document.txt\")",
+                label!("INPUTBOX"; "Prompt for text", "Запросить строку", "Pedir texto", "提示输入文本", "टेक्स्ट माँगें") => "$text = INPUTBOX(\"Введите текст\", \"\", 10)",
+                label!("DIALOGBOX"; "Show a dialog", "Показать диалог", "Mostrar un diálogo", "显示对话框", "संवाद दिखाएँ") => "$answer = DIALOGBOX(\"Продолжить?\", 4, 2)",
+                label!("MSGBOX"; "Show a message", "Показать сообщение", "Mostrar un mensaje", "显示消息", "संदेश दिखाएँ") => "MSGBOX(\"Готово\")",
+                label!("RADIOBOX"; "Choose an option", "Выбрать вариант", "Elegir una opción", "选择选项", "विकल्प चुनें") => "$answer = RADIOBOX(\"Выберите вариант\", \"Первый\", \"Второй\")",
+                label!("GETFILELIST"; "List files", "Получить список файлов", "Listar archivos", "列出文件", "फ़ाइलों की सूची पाएँ") => "GETFILELIST($files)",
+                label!("GETDIRLIST"; "List folders", "Получить список каталогов", "Listar carpetas", "列出文件夹", "फ़ोल्डर की सूची पाएँ") => "GETDIRLIST($directories)",
+                label!("GOTO"; "Jump to a label", "Перейти к метке", "Saltar a una etiqueta", "跳转到标签", "लेबल पर जाएँ") => "GOTO(next)\r\nPRINT(\"Пропущено\")\r\nnext:",
+                label!("HALT"; "Stop the script", "Остановить сценарий", "Detener el script", "停止脚本", "स्क्रिप्ट बंद करें") => "HALT",
+                label!("HALT(1)"; "Stop and exit", "Остановить и закрыть", "Detener y salir", "停止并退出", "बंद करें और बाहर निकलें") => "HALT(1)",
+                label!("CALL"; "Legacy plugins are unavailable", "Старые плагины пока недоступны", "Los complementos antiguos no están disponibles", "旧版插件不可用", "पुराने प्लगइन उपलब्ध नहीं हैं"),
+                label!("READMEM"; "Unavailable", "Пока недоступна", "No disponible", "不可用", "उपलब्ध नहीं"),
+                label!("WRITEMEM"; "Unavailable", "Пока недоступна", "No disponible", "不可用", "उपलब्ध नहीं"),
+                label!("#ps2_mouse"; "Requires a legacy driver", "Требуется старый драйвер", "Requiere un controlador antiguo", "需要旧版驱动", "पुराना ड्राइवर चाहिए"),
+                label!("#ps2_keyboard"; "Requires a legacy driver", "Требуется старый драйвер", "Requiere un controlador antiguo", "需要旧版驱动", "पुराना ड्राइवर चाहिए"),
             ]
         ),
     ]
@@ -413,11 +474,11 @@ fn build(group: &Group, index: &mut u16) -> Result<Popup> {
     let menu = Popup(unsafe { win::CreatePopupMenu() });
     win::require(menu.0 != 0, "CreatePopupMenu")?;
     for child in group.groups {
-        attach(menu.0, child.title, build(child, index)?)?;
+        attach(menu.0, child.title.get(), build(child, index)?)?;
     }
     for command in group.commands {
         let flags = if command.code.is_some() { 0 } else { 3 };
-        append(menu.0, flags, usize::from(*index), command.label)?;
+        append(menu.0, flags, usize::from(*index), command.label.get())?;
         *index += 1;
     }
     Ok(menu)
@@ -438,7 +499,7 @@ fn attach(parent: Handle, title: &str, menu: Popup) -> Result<()> {
 
 pub fn add_to(menu: Handle) -> Result<()> {
     let mut first = FIRST_ID;
-    attach(menu, ROOT.title, build(&ROOT, &mut first)?)
+    attach(menu, ROOT.title.get(), build(&ROOT, &mut first)?)
 }
 
 pub fn choose(owner: Handle, screen: Point) -> Result<Option<Entry>> {
@@ -466,7 +527,7 @@ mod tests {
     fn catalog_covers_every_builtin_and_offers_compilable_examples() {
         let examples: Vec<_> = (FIRST_ID..=u16::MAX)
             .map_while(entry)
-            .filter_map(|entry| entry.code.map(|code| (entry.label, code)))
+            .filter_map(|entry| entry.code.map(|code| (entry.label.get(), code)))
             .collect();
         println!("{} enabled entries in the shared catalogue", examples.len());
         for (label, code) in &examples {

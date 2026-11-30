@@ -1,3 +1,4 @@
+use crate::localization::text;
 use std::cmp::Ordering;
 use std::collections::HashMap;
 use std::fmt::{self, Display};
@@ -30,20 +31,20 @@ impl Display for Value {
 impl Value {
     pub fn text(s: String) -> Result<Self> {
         if s.len() > MAX_TEXT {
-            return Err("Строка превышает 1 МиБ.".into());
+            return Err(text::STRING_TOO_LARGE.get().into());
         }
         Ok(Self::Text(s.into()))
     }
     pub fn number(&self) -> Result<f64> {
         match self {
             Self::Number(n) => Ok(*n),
-            Self::Text(s) => finite(s.trim().parse().map_err(|_| "Ожидалось число.")?),
+            Self::Text(s) => finite(s.trim().parse().map_err(|_| text::EXPECTED_NUMBER.get())?),
         }
     }
     pub fn integer(&self) -> Result<i32> {
         let n = self.number()?.trunc();
         if !(i32::MIN as f64..=i32::MAX as f64).contains(&n) {
-            return Err("Число вне диапазона i32.".into());
+            return Err(text::INTEGER_RANGE.get().into());
         }
         Ok(n as i32)
     }
@@ -62,7 +63,7 @@ pub fn finite(n: f64) -> Result<f64> {
     if n.is_finite() {
         Ok(n)
     } else {
-        Err("Результат вне числового диапазона.".into())
+        Err(text::NUMBER_RANGE.get().into())
     }
 }
 pub fn flag(b: bool) -> Value {
@@ -150,7 +151,7 @@ enum Node {
 impl Expr {
     fn new(node: Node, height: u8) -> Result<Self> {
         if height > 64 {
-            return Err("Вложенность выражения превышает 64.".into());
+            return Err(text::EXPRESSION_DEPTH.get().into());
         }
         Ok(Self { node, height })
     }
@@ -164,7 +165,7 @@ impl Expr {
         if let Node::Variable(v) = self.node {
             Ok(v)
         } else {
-            Err("Ожидалось имя переменной.".into())
+            Err(text::EXPECTED_VARIABLE_NAME.get().into())
         }
     }
     pub fn eval<H: crate::vm::Host>(&self, vm: &mut crate::vm::Vm<'_, H>) -> Result<Value> {
@@ -174,7 +175,7 @@ impl Expr {
             Node::Element(v, index) => {
                 let i = index.eval(vm)?.integer()?;
                 if i < 0 {
-                    return Err("Отрицательный индекс массива.".into());
+                    return Err(text::NEGATIVE_INDEX.get().into());
                 }
                 Ok(vm.array_get(*v, i as usize))
             }
@@ -246,7 +247,7 @@ pub fn read_text(path: &Path) -> Result<String> {
         .and_then(|f| f.take(MAX_SOURCE as u64 + 1).read_to_end(&mut bytes))
         .map_err(|e| format!("{}: {e}", path.display()))?;
     if bytes.len() > MAX_SOURCE {
-        return Err("Файл превышает 4 МиБ.".into());
+        return Err(text::FILE_SIZE.get().into());
     }
     if let Ok(s) = std::str::from_utf8(&bytes) {
         return Ok(s.trim_start_matches('\u{feff}').into());
@@ -279,7 +280,7 @@ impl Parser {
                     i += 1;
                 }
                 if i == bytes.len() {
-                    return Err("Незакрытые кавычки.".into());
+                    return Err(text::UNCLOSED_QUOTE.get().into());
                 }
                 i += 1;
                 tokens.push(line[start..i].into());
@@ -292,7 +293,7 @@ impl Parser {
                 tokens.push(line[start..i].to_ascii_uppercase());
             } else {
                 if !c.is_ascii() {
-                    return Err("Идентификаторы .cms используют латинские буквы.".into());
+                    return Err(text::IDENTIFIER_LETTERS.get().into());
                 }
                 if matches!(bytes.get(i), Some(b'=')) && b"<>=!".contains(&c)
                     || c == b'<' && bytes.get(i) == Some(&b'>')
@@ -302,7 +303,7 @@ impl Parser {
                 tokens.push(line[start..i].into());
             }
             if tokens.len() > 8192 {
-                return Err("Слишком много элементов в строке.".into());
+                return Err(text::TOO_MANY_TOKENS.get().into());
             }
         }
         if tokens.last().is_some_and(|v| v == ";") {
@@ -325,12 +326,12 @@ impl Parser {
         if self.eat(s) {
             Ok(())
         } else {
-            Err(format!("Ожидалось «{s}»."))
+            Err(text::EXPECTED_TOKEN.with(s))
         }
     }
     fn take(&mut self) -> Result<String> {
         if self.pos >= self.tokens.len() {
-            return Err("Неожиданный конец строки.".into());
+            return Err(text::UNEXPECTED_END.get().into());
         }
         let value = std::mem::take(&mut self.tokens[self.pos]);
         self.pos += 1;
@@ -340,7 +341,7 @@ impl Parser {
         if self.peek().is_empty() {
             Ok(())
         } else {
-            Err(format!("Лишний элемент «{}».", self.peek()))
+            Err(text::UNEXPECTED_TOKEN.with(self.peek()))
         }
     }
     fn name(&mut self) -> Result<String> {
@@ -348,7 +349,7 @@ impl Parser {
         if s.starts_with(|c: char| c.is_ascii_alphabetic() || c == '_') && !s.contains('.') {
             Ok(s)
         } else {
-            Err("Ожидалось имя.".into())
+            Err(text::EXPECTED_NAME.get().into())
         }
     }
     fn variable(&mut self, script: &mut Script) -> Result<Slot> {
@@ -356,7 +357,7 @@ impl Parser {
         if s.starts_with('$') && s.len() > 1 && !s.contains('.') {
             Ok(script.slot(s))
         } else {
-            Err("Ожидалась переменная.".into())
+            Err(text::EXPECTED_VARIABLE.get().into())
         }
     }
     fn args(&mut self, script: &mut Script, depth: u8) -> Result<Vec<Expr>> {
@@ -375,7 +376,7 @@ impl Parser {
     }
     fn expression(&mut self, script: &mut Script, depth: u8, min: u8) -> Result<Expr> {
         if depth > 64 {
-            return Err("Вложенность выражения превышает 64.".into());
+            return Err(text::EXPRESSION_DEPTH.get().into());
         }
         let word = self.take()?;
         let mut value = match word.as_str() {
@@ -409,22 +410,23 @@ impl Parser {
                 }
             }
             _ if word.starts_with("0X") => {
-                let n = u64::from_str_radix(&word[2..], 16)
-                    .map_err(|_| "Неверное шестнадцатеричное число.")?;
+                let n = u64::from_str_radix(&word[2..], 16).map_err(|_| text::INVALID_HEX.get())?;
                 Expr::literal(Value::Number(n as f64))
             }
-            _ if word.starts_with(|c: char| c.is_ascii_digit() || c == '.') => Expr::literal(
-                Value::Number(finite(word.parse().map_err(|_| "Неверное число.")?)?),
-            ),
+            _ if word.starts_with(|c: char| c.is_ascii_digit() || c == '.') => {
+                Expr::literal(Value::Number(finite(
+                    word.parse().map_err(|_| text::INVALID_NUMBER.get())?,
+                )?))
+            }
             _ if self.peek() == "(" => {
                 let args = self.args(script, depth)?;
                 let cmd = crate::commands::lookup(&word)
-                    .ok_or_else(|| format!("Неизвестная функция {word}."))?;
+                    .ok_or_else(|| text::UNKNOWN_FUNCTION.with(word))?;
                 cmd.validate(&args, true)?;
                 let height = args.iter().map(|e| e.height).max().unwrap_or(0) + 1;
                 Expr::new(Node::Call(cmd, args), height)?
             }
-            _ => return Err(format!("Неизвестное выражение {word}.")),
+            _ => return Err(text::UNKNOWN_EXPRESSION.with(word)),
         };
         while let Some((op, precedence)) = Binary::parse(self.peek()).filter(|(_, p)| *p >= min) {
             self.pos += 1;
@@ -476,7 +478,7 @@ fn constant(s: &str) -> Result<f64> {
         "NUMLOCK" => 144,
         "SCROLLLOCK" => 145,
         "PRINTSCREEN" => 154,
-        _ => return Err(format!("Неизвестная константа {s}.")),
+        _ => return Err(text::UNKNOWN_CONSTANT.with(s)),
     } as f64)
 }
 
@@ -510,23 +512,88 @@ struct Block {
     id: usize,
     source: (usize, usize),
 }
+
+#[derive(Default)]
+pub struct SourceLine {
+    pub name: String,
+    pub depth: usize,
+    pub next_depth: usize,
+    pub rewritten: bool,
+    pub reference: Option<SourceReference>,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum ReferenceKind {
+    Subroutine,
+    Jump,
+    Thread,
+}
+
+#[derive(Clone)]
+pub struct SourceReference {
+    pub kind: ReferenceKind,
+    pub name: String,
+    pub line: usize,
+    pub file: Option<PathBuf>,
+}
+
+impl SourceLine {
+    pub const EXPRESSION: &str = "<expression>";
+    pub const LABEL: &str = "<label>";
+
+    fn name(p: &Parser) -> &str {
+        match p.peek() {
+            name if name.starts_with('$') => Self::EXPRESSION,
+            _ if p.tokens.get(1).is_some_and(|token| token == ":") => Self::LABEL,
+            name => name,
+        }
+    }
+
+    pub fn draft(raw: &str, depth: usize) -> Self {
+        let name = Parser::new(raw)
+            .map(|p| Self::name(&p).to_owned())
+            .unwrap_or_else(|_| Self::EXPRESSION.into());
+        let next_depth = match name.as_str() {
+            "IF" | "IF_KEYDOWN" | "IF_PICTURE_IN" | "IF_PIXEL_IN" | "SWITCH" | "FOR" | "WHILE"
+            | "SUB" | "THREAD" => depth + 1,
+            "END_IF" | "END_SWITCH" | "END_CYC" | "END_SUB" | "END_THREAD" => {
+                depth.saturating_sub(1)
+            }
+            _ => depth,
+        };
+        Self {
+            name,
+            depth,
+            next_depth,
+            rewritten: false,
+            reference: None,
+        }
+    }
+}
+
 enum Pending {
     Label(String, usize),
     Sub(usize, String),
     Thread(String),
+}
+struct Label {
+    pc: usize,
+    scope: usize,
+    source: (usize, usize),
 }
 #[derive(Default)]
 struct Compiler {
     script: Script,
     blocks: Vec<Block>,
     serial: usize,
-    labels: HashMap<String, (usize, usize)>,
+    labels: HashMap<String, Label>,
     subs: HashMap<(usize, String), usize>,
     threads: HashMap<String, usize>,
     pending: Vec<(usize, Pending)>,
     includes: Vec<PathBuf>,
     macros: Vec<(String, String)>,
     total: usize,
+    layout: Option<Vec<SourceLine>>,
 }
 impl Compiler {
     fn emit(&mut self, source: (usize, usize), op: Op) -> usize {
@@ -550,7 +617,7 @@ impl Compiler {
         self.blocks
             .pop()
             .map(|b| b.kind)
-            .ok_or_else(|| "Незакрытая или лишняя конструкция.".into())
+            .ok_or_else(|| text::BLOCK_MISMATCH.get().into())
     }
     fn patch(&mut self, pc: usize, to: usize) {
         match &mut self.script.code[pc].op {
@@ -571,22 +638,37 @@ impl Compiler {
     fn source(&mut self, text: &str, file: &Path) -> Result<()> {
         let canonical = file.canonicalize().unwrap_or_else(|_| file.to_owned());
         if self.includes.len() >= 32 || self.includes.contains(&canonical) {
-            return Err("Цикл или слишком глубокое включение файлов.".into());
+            return Err(text::INCLUDE_DEPTH.get().into());
         }
         self.includes.push(canonical);
         let id = self.script.files.len();
         self.script.files.push(file.to_owned());
+        let (text, _) = crate::flow_layout::split(text);
         for (index, raw) in text.lines().enumerate() {
             let line = index + 1;
             self.total += 1;
             if self.total > 100_000 || raw.len() > 65_536 {
                 return Err(format!(
-                    "{}({line}): превышен размер сценария.",
-                    file.display()
+                    "{}({line}): {}",
+                    file.display(),
+                    text::SOURCE_LIMIT.get()
                 ));
+            }
+            if id == 0
+                && let Some(layout) = &mut self.layout
+            {
+                layout.push(SourceLine {
+                    depth: self.blocks.len(),
+                    ..SourceLine::default()
+                });
             }
             self.line(raw, (id, line), file)
                 .map_err(|e| format!("{}({line}): {e}", file.display()))?;
+            if id == 0
+                && let Some(row) = self.layout.as_mut().and_then(|l| l.last_mut())
+            {
+                row.next_depth = self.blocks.len();
+            }
         }
         self.includes.pop();
         Ok(())
@@ -599,11 +681,14 @@ impl Compiler {
         {
             let (from, to) = trimmed[8..]
                 .split_once(':')
-                .ok_or("Ожидалось #define исходное:замена.")?;
+                .ok_or(text::EXPECTED_DEFINE.get())?;
             if from.trim().is_empty() || self.macros.len() >= 128 {
-                return Err("Недопустимая подстановка.".into());
+                return Err(text::INVALID_SUBSTITUTION.get().into());
             }
             self.macros.push((from.trim().into(), to.trim().into()));
+            if let Some(row) = self.source_row(loc.0) {
+                row.name = "#DEFINE".into();
+            }
             return Ok(());
         }
         let mut line = std::borrow::Cow::Borrowed(raw);
@@ -613,11 +698,15 @@ impl Compiler {
                 continue;
             }
             if line.len() + matches * to.len().saturating_sub(from.len()) > 65_536 {
-                return Err("Слишком длинная подстановка.".into());
+                return Err(text::SUBSTITUTION_LENGTH.get().into());
             }
             line = std::borrow::Cow::Owned(line.replace(from, to));
         }
         let mut p = Parser::new(&line)?;
+        if let Some(row) = self.source_row(loc.0) {
+            row.name = SourceLine::name(&p).into();
+            row.rewritten = line != raw;
+        }
         let pc = self.script.code.len();
         if p.peek().is_empty() {
             return Ok(());
@@ -644,7 +733,7 @@ impl Compiler {
             }
             let s = p.take()?;
             if !s.starts_with('"') {
-                return Err("Ожидалась строка.".into());
+                return Err(text::EXPECTED_STRING.get().into());
             }
             let v = &s[1..s.len() - 1];
             p.finish()?;
@@ -655,7 +744,11 @@ impl Compiler {
                     let path = file.parent().unwrap_or_else(|| Path::new("")).join(v);
                     self.source(&read_text(&path)?, &path)?;
                 }
-                _ => return Err(format!("Неподдерживаемая директива {name}.")),
+                "#MODULE" => {
+                    let (path, source) = crate::modules::load(v)?;
+                    self.source(&source, &path)?;
+                }
+                _ => return Err(text::UNSUPPORTED_DIRECTIVE.with(name)),
             }
             return Ok(());
         }
@@ -663,10 +756,17 @@ impl Compiler {
         if p.eat(":") {
             if self
                 .labels
-                .insert(name.clone(), (pc, self.scope()))
+                .insert(
+                    name.clone(),
+                    Label {
+                        pc,
+                        scope: self.scope(),
+                        source: loc,
+                    },
+                )
                 .is_some()
             {
-                return Err(format!("Повторная метка {name}."));
+                return Err(text::DUPLICATE_LABEL.with(name));
             }
             return p.finish();
         }
@@ -675,7 +775,7 @@ impl Compiler {
                 let mut args = p.args(&mut self.script, 0)?;
                 let condition = if name == "IF" || name == "WHILE" {
                     if args.len() != 1 {
-                        return Err("Нужно одно условие.".into());
+                        return Err(text::ONE_CONDITION.get().into());
                     }
                     args.pop().unwrap()
                 } else {
@@ -715,7 +815,7 @@ impl Compiler {
                     ..
                 }) = self.blocks.last()
                 else {
-                    return Err("Лишний ELSE.".into());
+                    return Err(text::UNEXPECTED_ELSE.get().into());
                 };
                 self.patch(*branch, pc + 1);
                 self.blocks.last_mut().unwrap().kind = BlockKind::If {
@@ -726,7 +826,7 @@ impl Compiler {
             }
             "END_IF" => {
                 let BlockKind::If { branch, .. } = self.pop()? else {
-                    return Err("Лишний END_IF.".into());
+                    return Err(text::UNEXPECTED_END_IF.get().into());
                 };
                 self.patch(branch, pc);
                 return p.finish();
@@ -766,7 +866,7 @@ impl Compiler {
                     breaks,
                 } = self.pop()?
                 else {
-                    return Err("Лишний END_CYC.".into());
+                    return Err(text::UNEXPECTED_END_CYC.get().into());
                 };
                 if let Some((slot, step)) = increment {
                     self.emit(loc, Op::Inc(slot, step));
@@ -785,10 +885,10 @@ impl Compiler {
                         BlockKind::Loop { .. } | BlockKind::Thread { .. } | BlockKind::Sub { .. }
                     )
                 }) else {
-                    return Err("BREAK вне цикла.".into());
+                    return Err(text::BREAK_OUTSIDE_LOOP.get().into());
                 };
                 let BlockKind::Loop { breaks, .. } = &mut b.kind else {
-                    return Err("BREAK вне цикла.".into());
+                    return Err(text::BREAK_OUTSIDE_LOOP.get().into());
                 };
                 breaks.push(pc);
                 Op::Jump(0)
@@ -796,7 +896,7 @@ impl Compiler {
             "SWITCH" => {
                 let mut args = p.args(&mut self.script, 0)?;
                 if args.len() != 1 {
-                    return Err("SWITCH требует одно выражение.".into());
+                    return Err(text::SWITCH_EXPRESSION.get().into());
                 }
                 let select = self.script.switches;
                 self.script.switches += 1;
@@ -823,7 +923,7 @@ impl Compiler {
                     ..
                 }) = self.blocks.last()
                 else {
-                    return Err("CASE или DEFAULT вне SWITCH.".into());
+                    return Err(text::CASE_OUTSIDE_SWITCH.get().into());
                 };
                 let (select, pending) = (*select, *pending);
                 if let Some(prev) = pending {
@@ -831,7 +931,7 @@ impl Compiler {
                     self.patch(prev, pc + 1);
                 } else if !matches!(self.script.code.last().map(|i|&i.op),Some(Op::Select(id,_)) if *id==select)
                 {
-                    return Err("После SWITCH ожидается CASE или DEFAULT.".into());
+                    return Err(text::EXPECTED_CASE.get().into());
                 }
                 let next = self.script.code.len();
                 let BlockKind::Switch {
@@ -853,13 +953,13 @@ impl Compiler {
                 }
                 let mut args = p.args(&mut self.script, 0)?;
                 if args.len() != 1 {
-                    return Err("CASE требует одно значение.".into());
+                    return Err(text::CASE_VALUE.get().into());
                 }
                 Op::Case(select, args.pop().unwrap(), 0)
             }
             "END_SWITCH" => {
                 let BlockKind::Switch { pending, ends, .. } = self.pop()? else {
-                    return Err("Лишний END_SWITCH.".into());
+                    return Err(text::UNEXPECTED_END_SWITCH.get().into());
                 };
                 for jump in ends.into_iter().chain(pending) {
                     self.patch(jump, pc);
@@ -895,7 +995,7 @@ impl Compiler {
                     .last()
                     .is_some_and(|block| matches!(block.kind, BlockKind::Thread { .. }));
                 if !self.blocks.is_empty() && !(name == "SUB" && in_thread) {
-                    return Err("Объявите THREAD на верхнем уровне, а SUB — на верхнем уровне или прямо внутри THREAD.".into());
+                    return Err(text::DECLARATION_SCOPE.get().into());
                 }
                 p.need("(")?;
                 let ident = p.name()?;
@@ -904,13 +1004,13 @@ impl Compiler {
                     while p.eat(",") {
                         let slot = p.variable(&mut self.script)?;
                         if params.contains(&slot) {
-                            return Err("Повторный параметр.".into());
+                            return Err(text::DUPLICATE_PARAMETER.get().into());
                         }
                         params.push(slot);
                     }
                     let key = (self.subroutine_scope(), ident);
                     if self.subs.insert(key, self.script.subs.len()).is_some() {
-                        return Err("Повторное имя подпрограммы.".into());
+                        return Err(text::DUPLICATE_SUBROUTINE.get().into());
                     }
                     self.script.subs.push(Sub {
                         start: pc + 1,
@@ -922,7 +1022,7 @@ impl Compiler {
                         match p.take()?.as_str() {
                             "0" => false,
                             "1" => true,
-                            _ => return Err("Ожидалось 0 или 1.".into()),
+                            _ => return Err(text::EXPECTED_ZERO_OR_ONE.get().into()),
                         }
                     } else {
                         true
@@ -933,7 +1033,7 @@ impl Compiler {
                             .insert(ident, self.script.threads.len())
                             .is_some()
                     {
-                        return Err("Слишком много потоков или повторное имя.".into());
+                        return Err(text::THREAD_LIMIT.get().into());
                     }
                     self.script.threads.push(Thread {
                         start: pc + 1,
@@ -952,14 +1052,14 @@ impl Compiler {
             }
             "END_SUB" => {
                 let BlockKind::Sub { guard } = self.pop()? else {
-                    return Err("Лишний END_SUB.".into());
+                    return Err(text::UNEXPECTED_END_SUB.get().into());
                 };
                 self.patch(guard, pc + 1);
                 Op::Return
             }
             "END_THREAD" => {
                 let BlockKind::Thread { guard, start } = self.pop()? else {
-                    return Err("Лишний END_THREAD.".into());
+                    return Err(text::UNEXPECTED_END_THREAD.get().into());
                 };
                 self.patch(guard, pc + 1);
                 Op::Jump(start)
@@ -980,31 +1080,54 @@ impl Compiler {
         self.emit(loc, op);
         Ok(())
     }
+
+    fn source_row(&mut self, file: usize) -> Option<&mut SourceLine> {
+        (file == 0).then_some(())?;
+        self.layout.as_mut()?.last_mut()
+    }
 }
 pub fn compile(text: &str, path: &Path) -> Result<Script> {
+    compile_source(text, path, None).map(|(script, _)| script)
+}
+
+pub fn source_layout(text: &str, path: &Path) -> Result<Vec<SourceLine>> {
+    compile_source(text, path, Some(Vec::new())).map(|(_, layout)| layout.unwrap())
+}
+
+fn compile_source(
+    text: &str,
+    path: &Path,
+    layout: Option<Vec<SourceLine>>,
+) -> Result<(Script, Option<Vec<SourceLine>>)> {
     if text.len() > MAX_SOURCE {
-        return Err("Сценарий превышает 4 МиБ.".into());
+        return Err(text::SCRIPT_TOO_LARGE.get().into());
     }
-    let mut c = Compiler::default();
+    let mut c = Compiler {
+        layout,
+        ..Compiler::default()
+    };
     c.source(text, path)?;
     if let Some(b) = c.blocks.last() {
         return Err(format!(
-            "{}({}): незакрытый блок.",
+            "{}({}): {}",
             c.script.files[b.source.0].display(),
-            b.source.1
+            b.source.1,
+            text::UNCLOSED_BLOCK.get()
         ));
     }
     for (pc, kind) in c.pending {
         let ins = &mut c.script.code[pc];
         let loc = || format!("{}({})", c.script.files[ins.file].display(), ins.line);
-        match (&mut ins.op, kind) {
+        let source = (ins.file, ins.line);
+        let reference = match (&mut ins.op, kind) {
             (Op::Jump(target), Pending::Label(name, scope)) => {
-                *target = c
+                let label = c
                     .labels
                     .get(&name)
-                    .filter(|entry| entry.1 == scope)
-                    .map(|entry| entry.0)
-                    .ok_or_else(|| format!("{}: недоступная метка {name}.", loc()))?
+                    .filter(|entry| entry.scope == scope)
+                    .ok_or_else(|| format!("{}: {}", loc(), text::UNAVAILABLE_LABEL.with(&name)))?;
+                *target = label.pc;
+                (ReferenceKind::Jump, name, label.source)
             }
             (Op::Sub(target, args), Pending::Sub(scope, name)) => {
                 let key = (scope, name);
@@ -1012,22 +1135,41 @@ pub fn compile(text: &str, path: &Path) -> Result<Script> {
                     .subs
                     .get(&key)
                     .filter(|&&i| c.script.subs[i].params.len() == args.len())
-                    .ok_or_else(|| {
-                        format!(
-                            "{}: неизвестная команда или неверные параметры {}.",
-                            loc(),
-                            key.1
-                        )
-                    })?
+                    .ok_or_else(|| format!("{}: {}", loc(), text::INVALID_COMMAND.with(&key.1)))?;
+                let definition_pc = c.script.subs[*target].start - 1;
+                let definition = &c.script.code[definition_pc];
+                (
+                    ReferenceKind::Subroutine,
+                    key.1,
+                    (definition.file, definition.line),
+                )
             }
             (Op::Thread(target, _), Pending::Thread(name)) => {
                 *target = *c
                     .threads
                     .get(&name)
-                    .ok_or_else(|| format!("{}: неизвестный поток {name}.", loc()))?
+                    .ok_or_else(|| format!("{}: {}", loc(), text::UNKNOWN_THREAD.with(&name)))?;
+                let definition_pc = c.script.threads[*target].start - 1;
+                let definition = &c.script.code[definition_pc];
+                (
+                    ReferenceKind::Thread,
+                    name,
+                    (definition.file, definition.line),
+                )
             }
             _ => unreachable!("compiler resolution"),
+        };
+        if source.0 == 0
+            && let Some(layout) = &mut c.layout
+        {
+            let (kind, name, (file, line)) = reference;
+            layout[source.1 - 1].reference = Some(SourceReference {
+                kind,
+                name,
+                line,
+                file: (file != 0).then(|| c.script.files[file].clone()),
+            });
         }
     }
-    Ok(c.script)
+    Ok((c.script, c.layout))
 }

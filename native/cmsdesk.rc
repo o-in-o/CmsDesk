@@ -1,0 +1,14 @@
+#pragma code_page(65001)
+
+1 ICON "cmsdesk.ico"
+
+2 DIALOGEX 0, 0, 249, 62
+STYLE 0x80C808C0
+CAPTION "CmsDesk"
+FONT 9, "Segoe UI"
+BEGIN
+    LTEXT "", 101, 10, 10, 229, 24
+    DEFPUSHBUTTON "", 100, 10, 39, 89, 14
+    PUSHBUTTON "", 1, 105, 39, 64, 14
+    PUSHBUTTON "", 2, 175, 39, 64, 14
+END

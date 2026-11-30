@@ -1,0 +1,25 @@
+#name "Вариативный порядок — тестовая форма"
+#module "variation"
+
+$form = WNDFIND("CmsDesk Variation Demo", 1)
+IF($form = 0)
+    PRINT("Откройте тестовую форму через demo-form.ps1.")
+    HALT
+END_IF
+IF(HGETTEXT($form) != "CmsDesk Variation Demo")
+    PRINT("Окно тестовой формы не найдено.")
+    HALT
+END_IF
+HSET($form, 1)
+
+variation_order("A", "B")
+IF($_RETURN1 = 1)
+    variation_click("A", 70, 55)
+    variation_wait(200, 500)
+    variation_click("B", 210, 55)
+ELSE
+    variation_click("B", 210, 55)
+    variation_wait(200, 500)
+    variation_click("A", 70, 55)
+END_IF
+variation_click("Сохранить", 70, 115)

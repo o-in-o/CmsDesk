@@ -1,3 +1,4 @@
+use crate::localization::text;
 use crate::{
     language::{MAX_ARRAY, Result, Value, flag},
     vm::{Argument, Control, Effect},
@@ -14,7 +15,7 @@ fn dimensions(area: Rect) -> Result<(usize, usize)> {
     let w = area.width();
     let h = area.height();
     if w <= 0 || h <= 0 || (i64::from(w) * i64::from(h)) > MAX_PIXELS as i64 {
-        return Err("Недопустимый размер снимка.".into());
+        return Err(text::SCREENSHOT_SIZE.get().into());
     }
     Ok((w as usize, h as usize))
 }
@@ -42,7 +43,7 @@ impl Frame {
             || x2 < x
             || y2 < y
         {
-            return Err("Область выходит за границы снимка.".into());
+            return Err(text::SCREENSHOT_BOUNDS.get().into());
         }
         Ok(Rect {
             left: x,
@@ -92,7 +93,7 @@ impl Frame {
         if name == "COLORMODE" {
             let mode = val(0)?.integer()?;
             if !(0..=8).contains(&mode) {
-                return Err("Режим цвета должен быть от 0 до 8.".into());
+                return Err(text::COLOR_MODE.get().into());
             }
             if mode == 0 {
                 return Ok(Effect::default());
@@ -104,7 +105,7 @@ impl Frame {
             };
             for y in area.top..area.bottom {
                 if control.stopped() {
-                    return Err("Остановлено.".into());
+                    return Err(text::STOPPED.get().into());
                 }
                 let i = self.offset(area.left, y);
                 for p in &mut self.pixels[i..i + area.width() as usize] {
@@ -127,7 +128,7 @@ impl Frame {
                 || y < self.area.top
                 || y >= self.area.bottom
             {
-                return Err("Пиксель за пределами снимка.".into());
+                return Err(text::PIXEL_BOUNDS.get().into());
             }
             return Ok(Effect::value(Value::Number(f64::from(
                 self.pixels[self.offset(x, y)],
@@ -156,7 +157,7 @@ impl Frame {
             let jpeg = match format {
                 0 => false,
                 1 => true,
-                _ => return Err("Формат снимка должен быть 0 (BMP) или 1 (JPEG).".into()),
+                _ => return Err(text::SCREENSHOT_FORMAT.get().into()),
             };
             let save = |path: &Path| {
                 if jpeg {
@@ -169,13 +170,13 @@ impl Frame {
                 save(&directory.join(prefix))?;
             } else {
                 if prefix.contains(['\\', '/', ':', '*', '?', '<', '>', '|', '"']) {
-                    return Err("Недопустимое имя снимка.".into());
+                    return Err(text::SCREENSHOT_NAME.get().into());
                 }
                 let dir = directory.join("screens");
                 fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
                 for i in 0u32.. {
                     if control.stopped() {
-                        return Err("Остановлено.".into());
+                        return Err(text::STOPPED.get().into());
                     }
                     let path = dir.join(format!(
                         "{prefix}{i:04}.{}",
@@ -229,7 +230,7 @@ impl Frame {
             100
         };
         if !(1..=100).contains(&percent) {
-            return Err("Точность должна быть от 1 до 100.".into());
+            return Err(text::MATCH_ACCURACY.get().into());
         }
         let budget = needle.as_ref().map_or(0, |f| {
             f.pixels.iter().filter(|&&p| p != bg).count() * (100 - percent) as usize / 100
@@ -249,7 +250,7 @@ impl Frame {
         let last_y = area.bottom - needle.as_ref().map_or(1, |f| f.area.height());
         for y in area.top..=last_y {
             if control.stopped() {
-                return Err("Остановлено.".into());
+                return Err(text::STOPPED.get().into());
             }
             for x in area.left..=last_x {
                 let i = self.offset(x, y);
@@ -280,7 +281,7 @@ impl Frame {
                     _ => self.matches(
                         x,
                         y,
-                        needle.as_ref().ok_or("Неизвестная экранная команда.")?,
+                        needle.as_ref().ok_or(text::SCREEN_COMMAND.get())?,
                         bg,
                         budget,
                         control,
@@ -295,7 +296,7 @@ impl Frame {
                         });
                     }
                     if hits.len() + 2 > MAX_ARRAY {
-                        return Err("Слишком много совпадений.".into());
+                        return Err(text::TOO_MANY_MATCHES.get().into());
                     }
                     hits.push(Value::Number(f64::from(x)));
                     hits.push(Value::Number(f64::from(y)));
@@ -346,7 +347,7 @@ impl Frame {
             .and_then(|f| f.take((MAX_PIXELS * 4 + 4096) as u64).read_to_end(&mut b))
             .map_err(|e| format!("{}: {e}", path.display()))?;
         if b.get(..2) != Some(b"BM") || b.len() < 54 {
-            return Err("Ожидалось изображение BMP.".into());
+            return Err(text::EXPECTED_BMP.get().into());
         }
         let word = |i| u16::from_le_bytes(b[i..i + 2].try_into().unwrap());
         let dword = |i| u32::from_le_bytes(b[i..i + 4].try_into().unwrap());
@@ -360,11 +361,11 @@ impl Frame {
             || !matches!(bits, 24 | 32)
             || dword(30) != 0
         {
-            return Err("Нужен несжатый BMP 24 или 32 бита.".into());
+            return Err(text::BMP_FORMAT.get().into());
         }
         let area = Rect {
             right: w,
-            bottom: h.checked_abs().ok_or("Некорректная высота BMP.")?,
+            bottom: h.checked_abs().ok_or(text::BMP_HEIGHT.get())?,
             ..Rect::default()
         };
         let (w, height) = dimensions(area)?;
@@ -374,7 +375,7 @@ impl Frame {
             .checked_add(stride * height)
             .is_none_or(|end| end > b.len())
         {
-            return Err("BMP обрезан.".into());
+            return Err(text::BMP_TRUNCATED.get().into());
         }
         let mut frame = Self::new(area)?;
         for y in 0..height {
@@ -457,7 +458,7 @@ impl Drop for Bitmap {
 fn capture_pixels(hwnd: Handle, area: Rect, pixels: &mut [u32]) -> Result<()> {
     let (w, h) = dimensions(area)?;
     if pixels.len() != w * h {
-        return Err("Недопустимый размер буфера GDI.".into());
+        return Err(text::GDI_BUFFER.get().into());
     }
     let display = Display(0, unsafe { win::GetDC(0) });
     win::require(display.1 != 0, "GetDC")?;
