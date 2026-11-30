@@ -59,6 +59,16 @@ pub const RUN: Translation = Translation::new(
 pub const PAUSE: Translation = Translation::new("Pause", "Пауза", "Pausar", "暂停", "रोकें");
 pub const PAUSED: Translation = Translation::new("Paused", "Пауза", "En pausa", "已暂停", "रुका हुआ");
 pub const DEBUG: Translation = Translation::new("Debug", "Отладка", "Depurar", "调试", "डीबग");
+pub const HELP: Translation = Translation::new("Help", "Справка", "Ayuda", "帮助", "सहायता");
+pub const ABOUT: Translation =
+    Translation::new("About", "О программе", "Acerca de", "关于", "परिचय");
+pub const ABOUT_VERSION: Translation = Translation::new(
+    "Version {value}",
+    "Версия {value}",
+    "Versión {value}",
+    "版本 {value}",
+    "संस्करण {value}",
+);
 pub const STEP: Translation = Translation::new(
     "Step\tF10",
     "Выполнить шаг\tF10",

@@ -73,6 +73,7 @@ const MODULES: u16 = 145;
 const GO_TO_ERROR: u16 = 146;
 const STEP: u16 = 147;
 const VARIABLES: u16 = 148;
+const ABOUT: u16 = 149;
 const FIRST_RECENT: u16 = 150;
 const LAST_RECENT: u16 = FIRST_RECENT + RECENT_LIMIT as u16 - 1;
 const MF_GRAYED: u32 = 0x0001;
@@ -87,6 +88,7 @@ const WM_SYSCOMMAND: u32 = 0x0112;
 const SC_MINIMIZE: usize = 0xf020;
 const FINISH_EXIT: u32 = 0x8002;
 const SHOW_VARIABLES: u32 = 0x8003;
+const SHOW_ABOUT: u32 = 0x8004;
 const GLOBAL_HOTKEYS: [(u16, u32, &str); 4] = [
     (STOP, 0x77, "Ctrl+Alt+F8"),
     (RUN, 0x78, "Ctrl+Alt+F9"),

@@ -60,6 +60,9 @@ impl Editor {
             VARIABLES => unsafe {
                 win::PostMessageW(self.hwnd, SHOW_VARIABLES, 0, 0);
             },
+            ABOUT => unsafe {
+                win::PostMessageW(self.hwnd, SHOW_ABOUT, 0, 0);
+            },
             RUN_OPTIONS => self.show_run_options()?,
             STOP => {
                 if self.recording {

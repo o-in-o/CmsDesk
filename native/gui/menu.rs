@@ -86,6 +86,7 @@ impl Editor {
             text::DEBUG.get(),
             &[(text::STEP.get(), STEP), (text::VARIABLES.get(), VARIABLES)],
         )?;
+        menu_group(menu.0, text::HELP.get(), &[(text::ABOUT.get(), ABOUT)])?;
         let old = unsafe { GetMenu(self.hwnd) };
         win::require(unsafe { win::SetMenu(self.hwnd, menu.0) } != 0, "SetMenu")?;
         std::mem::forget(menu);

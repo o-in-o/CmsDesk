@@ -6,6 +6,23 @@ pub(super) unsafe extern "system" fn main_proc(
     w: usize,
     l: isize,
 ) -> isize {
+    if message == SHOW_ABOUT {
+        if unsafe { IsWindowEnabled(hwnd) } != 0 {
+            let version = text::ABOUT_VERSION.with(env!("CARGO_PKG_VERSION"));
+            let actions = [(1, text::OK.get())];
+            if let Err(message) = dialog(
+                hwnd,
+                text::ABOUT.get(),
+                &format!("CmsDesk\n{version}"),
+                Input::Notice(&actions),
+                0,
+                None,
+            ) {
+                error(hwnd, &message);
+            }
+        }
+        return 0;
+    }
     if message == SHOW_VARIABLES {
         if unsafe { IsWindowEnabled(hwnd) } == 0 {
             return 0;
