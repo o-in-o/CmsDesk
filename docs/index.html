@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>CmsDesk — Windows Macro Recorder and Script Editor</title>
+  <meta name="description" content="Record and replay mouse and keyboard actions on Windows with CmsDesk, an open-source macro recorder and script editor with partial Clickermann 4.13 compatibility.">
+  <link rel="canonical" href="https://o-in-o.github.io/CmsDesk/">
+  <link rel="stylesheet" href="site.css">
+</head>
+<body>
+  <header class="site-header frame">
+    <a class="brand" href="./">CmsDesk</a>
+    <nav aria-label="Project links">
+      <a href="https://github.com/o-in-o/CmsDesk">GitHub</a>
+      <a href="https://github.com/o-in-o/CmsDesk/blob/main/README.md" lang="ru">По-русски</a>
+    </nav>
+  </header>
+
+  <main class="frame">
+    <section class="hero">
+      <h1>CmsDesk — Windows Macro Recorder</h1>
+      <p>Record mouse and keyboard actions, edit them as a script or flowchart, and replay them whenever you need to repeat a task.</p>
+      <div class="actions">
+        <a class="download" href="https://github.com/o-in-o/CmsDesk/releases/latest/download/CmsDesk.exe">Download for Windows x64</a>
+        <a href="https://github.com/o-in-o/CmsDesk/releases">Release notes</a>
+      </div>
+      <p class="platform">Run CmsDesk.exe directly. Open source under the MIT license.</p>
+    </section>
+
+    <section class="guide" aria-labelledby="record-heading">
+      <h2 id="record-heading">Record and replay a macro</h2>
+      <div>
+        <ol>
+          <li>Select <strong>Record</strong> and perform the actions you want to capture in another window.</li>
+          <li>Select <strong>Finish</strong>. The editor shows the recorded mouse actions, keystrokes, and delays.</li>
+          <li>Put the target window back in its starting state and press <kbd>F5</kbd> to replay the script.</li>
+        </ol>
+        <p>Keep the target window in the same position if the script uses screen coordinates.</p>
+        <a href="media/cmsdesk-demo.gif">View the editor demo (animated GIF)</a>
+      </div>
+    </section>
+
+    <section class="guide" aria-labelledby="compatibility-heading">
+      <h2 id="compatibility-heading">Use a Clickermann script</h2>
+      <div>
+        <p>CmsDesk can open Clickermann 4.13 <code>.cms</code> files. Compatibility depends on the commands in the script. Check the syntax before running it.</p>
+        <a href="https://github.com/o-in-o/CmsDesk/blob/main/docs/commands.md">Command compatibility table</a>
+      </div>
+    </section>
+  </main>
+
+  <footer class="frame site-footer">
+    <a href="https://github.com/o-in-o/CmsDesk/blob/main/README.en.md">Project documentation</a>
+    <a href="https://github.com/o-in-o/CmsDesk/blob/main/LICENSE">MIT license</a>
+  </footer>
+</body>
+</html>

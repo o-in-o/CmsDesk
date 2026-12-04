@@ -1,0 +1,150 @@
+:root {
+  color-scheme: light;
+  --paper: #f3f6f9;
+  --ink: #13202e;
+  --secondary: #425466;
+  --line: #c9d4df;
+  --link: #164c8a;
+  --action: #184e89;
+  --action-hover: #123861;
+  font-family: "Segoe UI", system-ui, sans-serif;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  background: var(--paper);
+  color: var(--ink);
+  line-height: 1.6;
+}
+
+a {
+  color: var(--link);
+  text-underline-offset: 0.18em;
+}
+
+a:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: 4px;
+}
+
+.frame {
+  width: min(100% - 2rem, 62rem);
+  margin-inline: auto;
+}
+
+.site-header,
+.site-footer,
+nav,
+.actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.75rem 1.5rem;
+}
+
+.site-header,
+.site-footer {
+  padding-block: 1rem;
+  border-block-end: 1px solid var(--line);
+}
+
+.site-header {
+  justify-content: space-between;
+}
+
+.brand {
+  color: var(--ink);
+  font-weight: 700;
+  text-decoration: none;
+}
+
+.hero {
+  padding-block: clamp(2.5rem, 8vw, 5.5rem);
+}
+
+h1,
+h2 {
+  line-height: 1.14;
+  margin: 0;
+  text-wrap: balance;
+}
+
+h1 {
+  max-width: 22ch;
+  font-size: clamp(2.25rem, 6vw, 4rem);
+  letter-spacing: -0.035em;
+}
+
+.hero > p {
+  max-width: 58ch;
+  color: var(--secondary);
+  font-size: 1.125rem;
+}
+
+.actions {
+  margin-block-start: 1.5rem;
+}
+
+.download {
+  display: inline-block;
+  padding: 0.625rem 1rem;
+  border: 1px solid var(--action);
+  border-radius: 0.375rem;
+  background: var(--action);
+  color: #fff;
+  font-weight: 650;
+  text-decoration: none;
+}
+
+.download:hover {
+  background: var(--action-hover);
+}
+
+.download:focus-visible {
+  outline-color: var(--ink);
+}
+
+.hero > .platform {
+  font-size: 1rem;
+}
+
+.guide {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
+  gap: 1rem 2rem;
+  padding-block: 2rem;
+  border-block-start: 1px solid var(--line);
+}
+
+.guide p:first-child,
+.guide ol {
+  margin-block-start: 0;
+}
+
+.guide ol {
+  padding-inline-start: 1.5rem;
+}
+
+.guide li + li {
+  margin-block-start: 0.5rem;
+}
+
+kbd,
+code {
+  font-family: ui-monospace, Consolas, monospace;
+}
+
+.site-footer {
+  border-block-end: 0;
+  border-block-start: 1px solid var(--line);
+}
+
+@media (max-width: 38rem) {
+  .guide {
+    grid-template-columns: 1fr;
+  }
+}

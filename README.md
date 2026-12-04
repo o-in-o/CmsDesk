@@ -1,4 +1,6 @@
-# CmsDesk
+# CmsDesk — запись макросов для Windows
+
+[English README](README.en.md) · [Сайт CmsDesk](https://o-in-o.github.io/CmsDesk/)
 
 CmsDesk — самостоятельный проект для автоматизации Windows, вдохновлённый Clickermann 4.13. Записывайте действия мыши и клавиатуры, редактируйте макрос как сценарий и запускайте его снова. Можно написать свой сценарий или открыть готовый файл `.cms` от Clickermann.
 
