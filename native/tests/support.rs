@@ -22,6 +22,7 @@ impl Host for Model {
                 Ok(Value::Number(f64::from(self.position.0)))
             }
             "$_YMOUSE" => Ok(Value::Number(f64::from(self.position.1))),
+            "$_HWND_SELF" => Ok(Value::Number(1.0)),
             _ => Err(n.into()),
         }
     }
@@ -59,6 +60,9 @@ impl Host for Model {
                 });
             }
             "MOVE" => self.position = (integer(0)?, integer(1)?),
+            "HSET" => (),
+            "HGET" => return Ok(Effect::value(Value::Number(321.0))),
+            "HGETPID" => return Ok(Effect::value(Value::Number(777.0))),
             "MOVER" => {
                 self.position.0 += integer(0)?;
                 self.position.1 += integer(1)?;

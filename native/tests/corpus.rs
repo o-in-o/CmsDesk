@@ -63,6 +63,6 @@ fn local_corpus_and_wiggle() {
         assert!(r.stopped);
         assert_eq!(vm.host.position, (x, 200));
         assert!(vm.host.actions.iter().any(|n| n == "WNDBUMP"));
-        assert!(vm.host.actions.iter().any(|n| n == "MOVER"));
+        assert!(vm.host.actions.iter().any(|n| n == "MOVE"));
     }
 }

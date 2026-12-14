@@ -196,7 +196,11 @@ impl Editor {
                         }
                     }
                     "paused" => {}
-                    "checked" => self.status_value(text::SYNTAX_CHECKED, value),
+                    "checked" => {
+                        self.status_value(text::SYNTAX_CHECKED, value);
+                        self.append_log(text::SYNTAX_CHECKED.with(value));
+                        changed = true;
+                    }
                     "hint" => {
                         self.status(&value.replace('\u{2028}', "  "));
                         unsafe {

@@ -20,6 +20,41 @@ You can check syntax before running a script, step through commands, inspect var
 
 In the **Settings** menu, turn on **Start CmsDesk at Windows sign-in**. **Run the last script at Windows sign-in** also runs the last saved script you started from the editor, with the same repeats and interval. The menu shows the name of that script. The script waits at least 5 seconds before its first action, and Ctrl+Alt+F8 stops it. If an unsaved draft is recovered after a crash, the script does not run. CmsDesk shows startup as off when it is disabled in Task Manager.
 
+## Keyboard shortcuts
+
+Global shortcuts work even when the CmsDesk window is inactive. If another program already uses a shortcut, CmsDesk reports it in the status bar.
+
+| Shortcut | Action |
+|---|---|
+| Ctrl+Alt+F11 | Start or finish recording |
+| Ctrl+Alt+F8 | Stop replay or recording |
+| Ctrl+Alt+F9 | Run the script |
+| Ctrl+Alt+F10 | Pause or resume replay |
+
+The editor window supports the following shortcuts.
+
+| Shortcut | Action |
+|---|---|
+| F5 | Run the script |
+| Ctrl+F5 | Set repeats, delay, and interval |
+| Shift+F5 | Stop replay |
+| F10 | Run one step |
+| Ctrl+S, Ctrl+Shift+S | Save, save as |
+| Ctrl+O, Ctrl+N | Open, create a script |
+| Ctrl+F, Ctrl+H | Find and replace in text |
+| F3 | Find next in text |
+| Ctrl+Shift+Q | Insert cursor coordinates into text |
+| Ctrl+Z | Undo a change in text or the flowchart |
+
+The flowchart also supports navigation and editing keys.
+
+| Shortcut | Action |
+|---|---|
+| ↑, ↓ | Go to a linked block |
+| Enter | Edit the selected block |
+| Delete | Delete the selected block |
+| Ctrl+mouse wheel | Zoom the flowchart |
+
 ## Use a Clickermann script
 
 CmsDesk was inspired by Clickermann 4.13 and can open its `.cms` files. Compatibility depends on the commands in the script. Check the syntax before running an existing script and consult the [command compatibility table](docs/commands.md).
