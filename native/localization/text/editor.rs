@@ -14,6 +14,55 @@ pub const MINIMIZE_TO_TRAY: Translation = Translation::new(
     "最小化到系统托盘",
     "सिस्टम ट्रे में छोटा करें",
 );
+pub const START_WITH_WINDOWS: Translation = Translation::new(
+    "Start CmsDesk at Windows sign-in",
+    "Запускать CmsDesk при входе в Windows",
+    "Iniciar CmsDesk al iniciar sesión en Windows",
+    "登录 Windows 时启动 CmsDesk",
+    "Windows में साइन इन करने पर CmsDesk शुरू करें",
+);
+pub const RUN_LAST_AT_STARTUP: Translation = Translation::new(
+    "Run the last script at Windows sign-in",
+    "Запускать последний сценарий при входе в Windows",
+    "Ejecutar el último script al iniciar sesión en Windows",
+    "登录 Windows 时运行上次执行的脚本",
+    "Windows में साइन इन करने पर पिछली स्क्रिप्ट चलाएँ",
+);
+pub const STARTUP_SETTING_ERROR: Translation = Translation::new(
+    "Could not access the Windows startup setting. {value}",
+    "Не удалось получить доступ к настройке автозапуска Windows. {value}",
+    "No se pudo acceder a la configuración de inicio de Windows. {value}",
+    "无法访问 Windows 启动设置。{value}",
+    "Windows की स्टार्टअप सेटिंग तक पहुँच नहीं मिली। {value}",
+);
+pub const STARTUP_PATH_TOO_LONG: Translation = Translation::new(
+    "The path to CmsDesk is too long for Windows startup.",
+    "Путь к CmsDesk слишком длинный для автозапуска Windows.",
+    "La ruta de CmsDesk es demasiado larga para el inicio de Windows.",
+    "CmsDesk 的路径过长，无法添加到 Windows 启动项。",
+    "Windows स्टार्टअप के लिए CmsDesk का पथ बहुत लंबा है।",
+);
+pub const STARTUP_SCRIPT_ERROR: Translation = Translation::new(
+    "Could not run the last script. {value}",
+    "Не удалось запустить последний сценарий. {value}",
+    "No se pudo ejecutar el último script. {value}",
+    "无法运行上次执行的脚本。{value}",
+    "पिछली स्क्रिप्ट नहीं चल सकी। {value}",
+);
+pub const STARTUP_DRAFT_RECOVERED: Translation = Translation::new(
+    "The last script did not run because an unsaved draft was recovered.",
+    "Последний сценарий не запущен, потому что восстановлен несохранённый черновик.",
+    "El último script no se ejecutó porque se recuperó un borrador sin guardar.",
+    "由于恢复了未保存的草稿，上次执行的脚本未运行。",
+    "पिछली स्क्रिप्ट नहीं चली क्योंकि बिना सहेजा गया ड्राफ़्ट पुनर्प्राप्त किया गया।",
+);
+pub const REMEMBER_SCRIPT_ERROR: Translation = Translation::new(
+    "Could not remember the last script for startup. {value}",
+    "Не удалось запомнить последний сценарий для автозапуска. {value}",
+    "No se pudo recordar el último script para el inicio. {value}",
+    "无法记录上次执行的脚本以便在启动时运行。{value}",
+    "स्टार्टअप के लिए पिछली स्क्रिप्ट सहेजी नहीं जा सकी। {value}",
+);
 pub const TEXT_TOO_LARGE: Translation = Translation::new(
     "The text exceeds the size limit.",
     "Текст превышает допустимый размер.",

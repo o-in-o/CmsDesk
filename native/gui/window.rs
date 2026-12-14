@@ -209,7 +209,7 @@ pub(super) unsafe extern "system" fn main_proc(
         unsafe { win::DefWindowProcW(hwnd, message, w, l) }
     }
 }
-pub fn start(path: Option<PathBuf>, args: String) -> Result<()> {
+pub fn start(path: Option<PathBuf>, args: String, run_last: bool) -> Result<()> {
     win::require(
         unsafe { win::LoadLibraryExW(win::wide("msftedit.dll").as_ptr(), 0, 0x800) } != 0,
         "Rich Edit",
@@ -243,6 +243,7 @@ pub fn start(path: Option<PathBuf>, args: String) -> Result<()> {
             Err(e) => editor.status(&e),
         }
     }
+    editor.start_from_windows(run_last);
     let source = editor.source;
     EDITOR.set(Some(editor));
     unsafe {

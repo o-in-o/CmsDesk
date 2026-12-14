@@ -16,7 +16,7 @@ pub const SCRIPT_OPENED: Translation = Translation::new(
 );
 pub const SYNTAX_CHECKED: Translation = Translation::new(
     "Syntax check passed. Instructions: {value}.",
-    "Синтаксис проверен. Инструкций: {value}.",
+    "Проверка синтаксиса прошла успешно. Инструкций: {value}.",
     "Sintaxis verificada. Instrucciones: {value}.",
     "语法检查通过。指令数：{value}。",
     "सिंटैक्स जाँच सफल रही। निर्देश: {value}।",
