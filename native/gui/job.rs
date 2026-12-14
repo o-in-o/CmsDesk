@@ -15,6 +15,7 @@ pub(super) struct Job {
     pub(super) error: bool,
     pub(super) path: PathBuf,
     pub(super) untitled: bool,
+    pub(super) remember: Option<crate::startup::LastRun>,
 }
 impl Job {
     pub(super) fn new(request: Request, untitled: bool) -> Result<Self> {
@@ -76,6 +77,7 @@ impl Job {
             error: false,
             path,
             untitled,
+            remember: None,
         })
     }
     pub(super) fn command(&mut self, line: &[u8]) {

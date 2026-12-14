@@ -15,6 +15,7 @@ mod modules;
 mod protocol;
 mod recorder;
 mod screen;
+mod startup;
 mod templates;
 #[cfg(test)]
 mod tests;
@@ -32,6 +33,14 @@ fn main() {
         win::SetProcessDpiAwarenessContext(-4);
     }
     match arg.as_deref().and_then(|s| s.to_str()) {
+        Some(startup::WINDOWS_STARTUP) => {
+            localization::set_current(localization::preferred());
+            let run_last = args.next().is_some_and(|arg| arg == startup::RUN_LAST);
+            if let Err(e) = gui::start(None, String::new(), run_last) {
+                dialogs::error(0, &e);
+                std::process::exit(1);
+            }
+        }
         Some("--rdp") => {
             localization::set_current(localization::preferred());
             if let Err(e) = gui::remote::start() {
@@ -91,7 +100,7 @@ fn main() {
                 .map(|arg| arg.to_string_lossy().into_owned())
                 .collect::<Vec<_>>()
                 .join(";");
-            if let Err(e) = gui::start(path, args) {
+            if let Err(e) = gui::start(path, args, false) {
                 dialogs::error(0, &e);
                 std::process::exit(1);
             }

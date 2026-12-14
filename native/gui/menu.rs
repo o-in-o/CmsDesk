@@ -1,6 +1,7 @@
 use super::job::{SET_RUN_COUNT, SET_RUN_DELAY, SET_RUN_INTERVAL, TOGGLE_UNTIL_STOPPED};
 use super::*;
 use crate::modules;
+use crate::startup;
 
 impl Editor {
     pub(super) fn rebuild_menu(&mut self) -> Result<()> {
@@ -65,6 +66,8 @@ impl Editor {
                 (text::INTERFACE_LANGUAGE.get(), INTERFACE_LANGUAGE),
                 (text::RECORD_MOVEMENT.get(), RECORD_MOVE),
                 (text::MINIMIZE_TO_TRAY.get(), MINIMIZE_TO_TRAY),
+                (text::START_WITH_WINDOWS.get(), START_WITH_WINDOWS),
+                (text::RUN_LAST_AT_STARTUP.get(), RUN_LAST_AT_STARTUP),
                 (modules::text::MENU.get(), MODULES),
             ],
         )?;
@@ -80,6 +83,7 @@ impl Editor {
                 )
             };
         }
+        Self::show_startup(settings_menu, startup::mode().unwrap_or_default());
         crate::catalog::add_to(menu.0)?;
         let debug_menu = menu_group(
             menu.0,

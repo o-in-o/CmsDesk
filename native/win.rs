@@ -1,6 +1,7 @@
 #![allow(non_snake_case)]
 mod crypto;
 mod files;
+pub mod registry;
 mod system;
 mod text;
 mod window;

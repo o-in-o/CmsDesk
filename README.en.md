@@ -16,6 +16,10 @@ Use **Ctrl+Alt+F11** to start or finish recording from another window and **Ctrl
 
 You can check syntax before running a script, step through commands, inspect variables, and configure repeats and delays.
 
+## Start with Windows
+
+In the **Settings** menu, turn on **Start CmsDesk at Windows sign-in**. **Run the last script at Windows sign-in** also runs the last saved script you started from the editor, with the same repeats and interval. The menu shows the name of that script. The script waits at least 5 seconds before its first action, and Ctrl+Alt+F8 stops it. If an unsaved draft is recovered after a crash, the script does not run. CmsDesk shows startup as off when it is disabled in Task Manager.
+
 ## Use a Clickermann script
 
 CmsDesk was inspired by Clickermann 4.13 and can open its `.cms` files. Compatibility depends on the commands in the script. Check the syntax before running an existing script and consult the [command compatibility table](docs/commands.md).

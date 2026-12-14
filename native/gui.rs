@@ -76,6 +76,8 @@ const VARIABLES: u16 = 148;
 const ABOUT: u16 = 149;
 const FIRST_RECENT: u16 = 150;
 const LAST_RECENT: u16 = FIRST_RECENT + RECENT_LIMIT as u16 - 1;
+const START_WITH_WINDOWS: u16 = LAST_RECENT + 1;
+const RUN_LAST_AT_STARTUP: u16 = LAST_RECENT + 2;
 const MF_GRAYED: u32 = 0x0001;
 const MF_CHECKED: u32 = 0x0008;
 const MF_POPUP: u32 = 0x0010;
@@ -104,6 +106,7 @@ unsafe extern "system" {
     fn CheckMenuItem(menu: Handle, id: u32, flags: u32) -> u32;
     fn EnableMenuItem(menu: Handle, id: u32, flags: u32) -> i32;
     fn GetMenu(hwnd: Handle) -> Handle;
+    fn ModifyMenuW(menu: Handle, item: u32, flags: u32, id: usize, label: *const u16) -> i32;
     fn DrawMenuBar(hwnd: Handle) -> i32;
     fn InsertMenuW(menu: Handle, item: u32, flags: u32, id: usize, label: *const u16) -> i32;
     fn GetMenuItemCount(menu: Handle) -> i32;
@@ -133,6 +136,7 @@ mod log;
 mod menu;
 mod modules_panel;
 mod run;
+mod sign_in;
 #[cfg(test)]
 mod tests;
 mod window;

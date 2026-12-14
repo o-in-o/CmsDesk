@@ -13,6 +13,7 @@ impl Editor {
         }
         let (target, pid) = self.target;
         let options = self.run_options;
+        let remember = self.run_to_remember(check, step);
         let path = match &self.path {
             Some(p) => p.clone(),
             None => std::env::current_dir()
@@ -36,6 +37,9 @@ impl Editor {
             },
             self.path.is_none(),
         )?);
+        if let Some(job) = &mut self.job {
+            job.remember = remember;
+        }
         crate::messages::set_active(!check);
         self.update_controls();
         self.status_text(if check {
@@ -157,6 +161,11 @@ impl Editor {
                         self.layout();
                     }
                     "state" => {
+                        if value == "running"
+                            && let Some(run) = job.remember.take()
+                        {
+                            changed |= self.remember_run(&run);
+                        }
                         let message = match value {
                             "opened" => text::SCRIPT_OPENED,
                             "running" if job.deadline.is_some() || job.paused => continue,

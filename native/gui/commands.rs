@@ -108,6 +108,7 @@ impl Editor {
                 }
             }
             INTERFACE_LANGUAGE => self.choose_language()?,
+            START_WITH_WINDOWS | RUN_LAST_AT_STARTUP => self.toggle_startup(id)?,
             MODULES => self.show_modules()?,
             RECORD_MOVE => {
                 self.record_move = !self.record_move;
