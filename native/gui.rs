@@ -54,6 +54,7 @@ const STOP: u16 = 108;
 const CHECK: u16 = 109;
 const RECORD: u16 = 110;
 const RECORD_MOVE: u16 = 111;
+const RECORD_RELATIVE: u16 = 142;
 const WINDOWS: u16 = 112;
 const COORDS: u16 = 113;
 const SEARCH: u16 = 114;
@@ -181,6 +182,7 @@ struct Editor {
     module_download: Option<Receiver<Result<()>>>,
     recording: bool,
     record_move: bool,
+    record_relative: bool,
     target: (Handle, u32),
     show_log: bool,
     pin: bool,
@@ -275,6 +277,7 @@ impl Editor {
             module_download: None,
             recording: false,
             record_move: false,
+            record_relative: true,
             target: (0, 0),
             show_log: true,
             pin: false,

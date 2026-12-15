@@ -3,7 +3,12 @@ use crate::{
     language::Result,
     win::{self, Handle, Point},
 };
+use anchor::{Anchors, Place, Step};
 use std::{cell::RefCell, time::Instant};
+
+mod anchor;
+mod render;
+
 thread_local! {static ACTIVE:RefCell<Option<Recording>>=const{RefCell::new(None)};}
 struct Recording {
     at: Instant,
@@ -11,53 +16,74 @@ struct Recording {
     record_move: bool,
     events: Vec<Event>,
     keys: [bool; 256],
-    buttons: [Option<Point>; 3],
+    buttons: [Option<Place>; 3],
+    anchors: Anchors,
     mouse: Handle,
     key: Handle,
 }
 #[derive(Clone, Copy)]
 enum Action {
-    Move(Point),
-    Button(usize, bool, Point),
+    Move(Place),
+    Button(usize, bool, Place),
     Wheel(i16),
     Key(u32, bool),
 }
 struct Event {
     since: u64,
+    /// Window lookup the script runs before this event, if the window changed.
+    step: Option<Step>,
     action: Action,
 }
 const CAP: usize = 25_000;
 impl Recording {
-    fn push(&mut self, action: Action) -> bool {
-        if self.events.len() >= CAP {
+    fn elapsed(&self) -> u64 {
+        self.at.elapsed().as_millis() as u64
+    }
+
+    fn accepts(&self, movement: bool) -> bool {
+        self.events.len() < CAP && !(movement && self.elapsed() - self.last < 12)
+    }
+
+    fn push(&mut self, step: Option<Step>, action: Action) -> bool {
+        if !self.accepts(matches!(action, Action::Move(_))) {
             return false;
         }
-        let now = self.at.elapsed().as_millis() as u64;
-        if matches!(action, Action::Move(_)) && now - self.last < 12 {
-            return false;
-        }
+        let now = self.elapsed();
         self.events.push(Event {
             since: now - self.last,
+            step,
             action,
         });
         self.last = now;
         true
     }
 
-    fn button(&mut self, button: usize, down: bool, point: Point, outside: bool) {
-        if (if down {
-            outside
-        } else {
-            self.buttons[button].is_some()
-        }) && self.push(Action::Button(button, down, point))
-        {
-            self.buttons[button] = down.then_some(point);
+    /// Places a pointer event that is about to be saved. Returns `None` when the
+    /// event would be dropped, so window tracking only follows saved events.
+    fn pointer(
+        &mut self,
+        point: Point,
+        under: Handle,
+        movement: bool,
+    ) -> Option<(Option<Step>, Place)> {
+        if !self.accepts(movement) {
+            return None;
+        }
+        let held = self.buttons.iter().any(Option::is_some);
+        Some(self.anchors.place(point, under, held))
+    }
+
+    fn button(&mut self, button: usize, down: bool, step: Option<Step>, place: Place) {
+        if self.push(step, Action::Button(button, down, place)) {
+            self.buttons[button] = down.then_some(place);
         }
     }
 
     fn key(&mut self, key: u32, down: bool, outside: bool) {
         let index = key as usize;
-        if (if down { outside } else { self.keys[index] }) && self.push(Action::Key(key, down)) {
+        if (if down { outside } else { self.keys[index] })
+            && self.push(None, Action::Key(key, down))
+        {
             self.keys[index] = down;
         }
     }
@@ -92,7 +118,8 @@ unsafe extern "system" fn mouse(code: i32, w: usize, l: isize) -> isize {
         // The hook record is valid until this callback returns.
         let event = unsafe { &*(l as *const win::MouseHook) };
         if event.flags & 1 == 0 {
-            let outside = other(unsafe { win::WindowFromPoint(event.point) });
+            let under = unsafe { win::WindowFromPoint(event.point) };
+            let outside = other(under);
             ACTIVE.with(|slot| {
                 let Ok(mut slot) = slot.try_borrow_mut() else {
                     return;
@@ -100,19 +127,30 @@ unsafe extern "system" fn mouse(code: i32, w: usize, l: isize) -> isize {
                 let Some(s) = slot.as_mut() else {
                     return;
                 };
+                let held = s.buttons.iter().any(Option::is_some);
                 match w {
-                    0x200
-                        if s.record_move && (outside || s.buttons.iter().any(Option::is_some)) =>
-                    {
-                        s.push(Action::Move(event.point));
+                    0x200 if s.record_move && (outside || held) => {
+                        if let Some((step, place)) = s.pointer(event.point, under, true) {
+                            s.push(step, Action::Move(place));
+                        }
                     }
                     0x20a if outside => {
-                        s.push(Action::Wheel((event.data >> 16) as i16));
+                        s.push(None, Action::Wheel((event.data >> 16) as i16));
                     }
                     0x201 | 0x202 | 0x204 | 0x205 | 0x207 | 0x208 => {
                         let button = (w - 0x201) / 3;
                         let down = matches!(w, 0x201 | 0x204 | 0x207);
-                        s.button(button, down, event.point, outside);
+                        let saved = if down {
+                            outside
+                        } else {
+                            s.buttons[button].is_some()
+                        };
+                        if let Some((step, place)) = saved
+                            .then(|| s.pointer(event.point, under, false))
+                            .flatten()
+                        {
+                            s.button(button, down, step, place);
+                        }
                     }
                     _ => {}
                 }
@@ -147,7 +185,9 @@ unsafe extern "system" fn key(code: i32, w: usize, l: isize) -> isize {
     }
     unsafe { win::CallNextHookEx(0, code, w, l) }
 }
-pub fn start(record_move: bool) -> Result<()> {
+/// Starts recording. With `relative` set, pointer positions are saved as offsets
+/// from the window under the pointer, which the script finds again by its title.
+pub fn start(record_move: bool, relative: bool) -> Result<()> {
     let module = unsafe { win::GetModuleHandleW(std::ptr::null()) };
     let mouse = unsafe { win::SetWindowsHookExW(14, mouse, module, 0) };
     win::require(mouse != 0, text::RECORD_MOUSE.get())?;
@@ -166,6 +206,7 @@ pub fn start(record_move: bool) -> Result<()> {
         events: Vec::new(),
         keys: [false; 256],
         buttons: [None; 3],
+        anchors: Anchors::new(relative),
         mouse,
         key,
     }));
@@ -182,85 +223,5 @@ pub fn finish() -> String {
         win::UnhookWindowsHookEx(s.key);
         win::UnhookWindowsHookEx(s.mouse);
     }
-    render(s)
-}
-
-fn render(s: Recording) -> String {
-    use std::fmt::Write;
-    let mut text = String::new();
-    fn line(text: &mut String, a: Action) {
-        match a {
-            Action::Move(p) => writeln!(text, "MOVE({}, {})\r", p.x, p.y),
-            Action::Button(b, down, p) => writeln!(
-                text,
-                "{}{}({}, {})\r",
-                ['L', 'R', 'M'][b],
-                if down { "DOWN" } else { "UP" },
-                p.x,
-                p.y
-            ),
-            Action::Wheel(delta) => writeln!(
-                text,
-                "WHEEL{}({})\r",
-                if delta > 0 { "UP" } else { "DOWN" },
-                (i32::from(delta).abs() / 120).max(1)
-            ),
-            Action::Key(k, down) => {
-                writeln!(text, "KEY{}({k})\r", if down { "DOWN" } else { "UP" })
-            }
-        }
-        .unwrap();
-    }
-    for event in s.events {
-        if event.since > 0 {
-            let _ = writeln!(text, "WAITMS({})\r", event.since);
-        }
-        line(&mut text, event.action);
-    }
-    for (k, down) in s.keys.into_iter().enumerate() {
-        if down {
-            line(&mut text, Action::Key(k as u32, false));
-        }
-    }
-    for (b, p) in s.buttons.into_iter().enumerate() {
-        if let Some(p) = p {
-            line(&mut text, Action::Button(b, false, p));
-        }
-    }
-    text
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn recording_limit_preserves_releases_for_the_events_actually_saved() {
-        let mut recording = Recording {
-            at: Instant::now(),
-            last: 0,
-            record_move: false,
-            events: Vec::new(),
-            keys: [false; 256],
-            buttons: [None; 3],
-            mouse: 0,
-            key: 0,
-        };
-        recording.events.resize_with(CAP - 2, || Event {
-            since: 0,
-            action: Action::Wheel(120),
-        });
-        let point = Point { x: 10, y: 20 };
-        recording.key(65, true, true);
-        recording.button(0, true, point, true);
-        recording.key(65, false, false);
-        recording.button(0, false, point, false);
-        recording.key(66, true, true);
-        recording.button(1, true, point, true);
-        let script = render(recording);
-        assert!(script.ends_with("KEYUP(65)\r\nLUP(10, 20)\r\n"));
-        assert!(!script.contains("KEYUP(66)"));
-        assert!(!script.contains("RUP("));
-        crate::language::compile(&script, std::path::Path::new("recording.cms")).unwrap();
-    }
+    render::render(s)
 }

@@ -98,7 +98,7 @@ impl Editor {
                 if self.recording {
                     self.finish_recording();
                 } else {
-                    recorder::start(self.record_move)?;
+                    recorder::start(self.record_move, self.record_relative)?;
                     self.recording = true;
                     self.update_controls();
                     self.status_text(text::RECORDING);
@@ -110,13 +110,19 @@ impl Editor {
             INTERFACE_LANGUAGE => self.choose_language()?,
             START_WITH_WINDOWS | RUN_LAST_AT_STARTUP => self.toggle_startup(id)?,
             MODULES => self.show_modules()?,
-            RECORD_MOVE => {
-                self.record_move = !self.record_move;
+            RECORD_MOVE | RECORD_RELATIVE => {
+                let flag = if id == RECORD_MOVE {
+                    &mut self.record_move
+                } else {
+                    &mut self.record_relative
+                };
+                *flag = !*flag;
+                let checked = *flag;
                 unsafe {
                     CheckMenuItem(
                         GetMenu(self.hwnd),
                         u32::from(id),
-                        if self.record_move { 8 } else { 0 },
+                        if checked { 8 } else { 0 },
                     );
                 }
             }

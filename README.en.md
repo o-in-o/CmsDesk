@@ -10,7 +10,9 @@ CmsDesk is an open-source Windows app for recording and replaying mouse and keyb
 
 1. Select **Record**, then perform the actions you want to capture in another window.
 2. Select **Finish** to add the recorded mouse actions, keystrokes, and delays to the editor.
-3. Return the target window to its starting state and press **F5** to replay the script. Keep the window in the same position if the script uses screen coordinates.
+3. Return the target window to its starting state and press **F5** to replay the script.
+
+By default, clicks are recorded relative to the window under the pointer: the script finds the window by its title with `WNDFIND` and adds offsets to its current position, so the window can move. If the window is not found, the script reports it in the log and stops. Clicks in windows without a title use screen coordinates. To record screen coordinates only, clear **Settings → Record clicks relative to the window**.
 
 Use **Ctrl+Alt+F11** to start or finish recording from another window and **Ctrl+Alt+F8** to stop recording or replay.
 
