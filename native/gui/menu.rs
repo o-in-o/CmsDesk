@@ -65,6 +65,7 @@ impl Editor {
             &[
                 (text::INTERFACE_LANGUAGE.get(), INTERFACE_LANGUAGE),
                 (text::RECORD_MOVEMENT.get(), RECORD_MOVE),
+                (text::RECORD_RELATIVE.get(), RECORD_RELATIVE),
                 (text::MINIMIZE_TO_TRAY.get(), MINIMIZE_TO_TRAY),
                 (text::START_WITH_WINDOWS.get(), START_WITH_WINDOWS),
                 (text::RUN_LAST_AT_STARTUP.get(), RUN_LAST_AT_STARTUP),
@@ -74,6 +75,7 @@ impl Editor {
         for (item, checked) in [
             (MINIMIZE_TO_TRAY, self.tray.enabled),
             (RECORD_MOVE, self.record_move),
+            (RECORD_RELATIVE, self.record_relative),
         ] {
             unsafe {
                 CheckMenuItem(

@@ -28,6 +28,13 @@ pub const RECORD_MOUSE: Translation = Translation::new(
     "录制鼠标输入",
     "माउस इनपुट रिकॉर्ड करते समय",
 );
+pub const RECORD_WINDOW_MISSING: Translation = Translation::new(
+    "Window not found",
+    "Окно не найдено",
+    "No se encontró la ventana",
+    "未找到窗口",
+    "विंडो नहीं मिली",
+);
 pub const RECORD_KEYBOARD: Translation = Translation::new(
     "Recording keyboard input",
     "Запись клавиатуры",

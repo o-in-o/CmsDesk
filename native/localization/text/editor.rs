@@ -326,6 +326,13 @@ pub const RECORD_MOVEMENT: Translation = Translation::new(
     "录制指针移动",
     "पॉइंटर की गतिविधि रिकॉर्ड करें",
 );
+pub const RECORD_RELATIVE: Translation = Translation::new(
+    "Record clicks relative to the window",
+    "Записывать клики относительно окна",
+    "Grabar clics respecto a la ventana",
+    "相对于窗口录制点击",
+    "विंडो के सापेक्ष क्लिक रिकॉर्ड करें",
+);
 pub const INTERFACE_LANGUAGE: Translation = Translation::new(
     "Interface language…",
     "Язык интерфейса…",
